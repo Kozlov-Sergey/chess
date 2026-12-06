@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шахматы против компьютера</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+:root{
+  --bg:#22272b; --card:#2b3136; --text:#e8e6e3; --muted:#9aa3a9;
+  --accent:#4f8a5b; --line:#4a525b;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:flex; justify-content:center; padding:24px 12px; min-height:100vh;
+}
+#app{width:100%; max-width:660px; text-align:center}
+h1{font-size:26px; margin:8px 0 4px}
+.sub{color:var(--muted); margin:0 0 18px; font-size:14px}
+.card{background:var(--card); border-radius:14px; padding:22px; max-width:560px; margin:0 auto; box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.hidden{display:none!important}
+h2{font-size:18px; margin:0 0 12px}
+button{
+  font:inherit; color:var(--text); background:#3a4149; border:1px solid var(--line);
+  border-radius:10px; padding:10px 16px; cursor:pointer; transition:background .15s;
+}
+button:hover{background:#454d56}
+button.primary{background:var(--accent); border-color:var(--accent)}
+button.primary:hover{background:#579863}
+button.danger{background:#8a4f4f; border-color:#9a5b5b}
+button.danger:hover{background:#9a5b5b}
+button:disabled{opacity:.45; cursor:default}
+.stepper{display:flex; align-items:center; justify-content:center; gap:14px; margin:16px 0 8px}
+.elo-box{min-width:130px}
+#eloValue{font-size:40px; font-weight:700}
+.elo-sub{color:var(--muted); font-size:13px}
+.hint{color:var(--muted); font-size:13px; margin:6px 0 16px}
+.color-row{display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin:16px 0}
+.color-btn{display:flex; flex-direction:column; align-items:center; gap:8px; padding:14px 16px; min-width:110px}
+.color-btn img{height:56px; width:56px}
+.pair{display:flex}
+.pair img{height:40px; width:40px; margin:0 -5px}
+#board{
+  width:min(560px,92vw); aspect-ratio:1/1;
+  display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr);
+  margin:0 auto; border-radius:8px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.4);
+}
+.sq{position:relative; display:flex; align-items:center; justify-content:center}
+.sq.light{background:#e8edcc}
+.sq.dark{background:#77945a}
+.sq.last::before,.sq.sel::before{content:""; position:absolute; inset:0; background:rgba(255,255,120,.38)}
+.sq.check::before{content:""; position:absolute; inset:0; background:rgba(220,60,50,.45)}
+.piece{width:78%; height:78%; position:relative; z-index:2; filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.glyph{position:relative; z-index:2; font-size:clamp(20px,6.4vw,42px); line-height:1}
+.glyph.wg{color:#f7f7f7; -webkit-text-stroke:1px #333; text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.glyph.bg{color:#262626; -webkit-text-stroke:1px #ddd; text-shadow:0 1px 1px rgba(255,255,255,.25)}
+.dot{position:absolute; width:30%; height:30%; border-radius:50%; background:rgba(20,25,20,.28); z-index:1}
+.dot.cap{width:92%; height:92%; background:transparent; border:4px solid rgba(20,25,20,.28)}
+#status{margin:14px 0 4px; color:#e8c559; font-size:16px; min-height:24px}
+.btn-row{display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:8px}
+.overlay{position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:10; padding:16px}
+.dialog{background:var(--card); border-radius:14px; padding:22px; max-width:440px; width:100%; box-shadow:0 14px 40px rgba(0,0,0,.5); text-align:center}
+.promo-row{display:flex; gap:10px; justify-content:center; margin-top:14px; flex-wrap:wrap}
+.promo-btn{padding:8px}
+.promo-btn img{width:56px; height:56px; display:block}
+textarea{
+  width:100%; background:#22272b; border:1px solid var(--line); border-radius:8px;
+  color:var(--text); padding:10px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:14px; resize:vertical;
+}
+.error{color:#ff9a9a; font-size:14px; margin-top:8px; min-height:18px}
+.dialog-btns{display:flex; gap:10px; justify-content:center; margin-top:14px; flex-wrap:wrap}
+#overText{color:var(--muted); margin-top:8px}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>Шахматы против компьютера</h1>
+  <p class="sub">движок Stockfish работает прямо в вашем браузере</p>
+
+  <section id="screen-level" class="card hidden">
+    <h2>Выберите уровень компьютера</h2>
+    <div class="stepper">
+      <button id="eloMinus">− 100</button>
+      <div class="elo-box">
+        <div id="eloValue">1200</div>
+        <div class="elo-sub">рейтинг Эло</div>
+      </div>
+      <button id="eloPlus">+ 100</button>
+    </div>
+    <div class="hint">шаг 100 очков, от 800 до 2800</div>
+    <button id="btnNext" class="primary">Далее →</button>
+  </section>
+
+  <section id="screen-color" class="card hidden">
+    <h2>Выберите цвет фигур</h2>
+    <div class="color-row">
+      <button class="color-btn" data-color="w">
+        <img src="https://upload.wikimedia.org/wikipedia/commons/4/42/Chess_klt45.svg" alt="Белый король">
+        <span>Белые</span>
+      </button>
+      <button class="color-btn" data-color="b">
+        <img src="https://upload.wikimedia.org/wikipedia/commons/f/f0/Chess_kdt45.svg" alt="Чёрный король">
+        <span>Чёрные</span>
+      </button>
+      <button class="color-btn" data-color="r">
+        <span class="pair">
+          <img src="https://upload.wikimedia.org/wikipedia/commons/4/42/Chess_klt45.svg" alt="Белый король">
+          <img src="https://upload.wikimedia.org/wikipedia/commons/f/f0/Chess_kdt45.svg" alt="Чёрный король">
+        </span>
+        <span>Случайно</span>
+      </button>
+    </div>
+    <button id="btnBack">← Назад</button>
+  </section>
+
+  <section id="screen-game" class="hidden">
+    <div id="board"></div>
+    <div id="status"></div>
+    <div class="btn-row">
+      <button id="btnNew">Новая партия</button>
+      <button id="btnResign" class="danger">Сдаться</button>
+      <button id="btnFen">Вставить код позиции</button>
+    </div>
+  </section>
+</div>
+
+<div id="overlay-promo" class="overlay hidden">
+  <div class="dialog">
+    <h3>Во что превратить пешку?</h3>
+    <div id="promoRow" class="promo-row"></div>
+  </div>
+</div>
+
+<div id="overlay-fen" class="overlay hidden">
+  <div class="dialog">
+    <h3>Вставить код позиции</h3>
+    <p class="hint">FEN — стандартная запись позиции. Её можно взять из любой шахматной программы или сайта.</p>
+    <textarea id="fenInput" rows="3" placeholder="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"></textarea>
+    <div id="fenError" class="error"></div>
+    <div class="dialog-btns">
+      <button id="fenLoad" class="primary">Загрузить позицию</button>
+      <button id="fenCancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<div id="overlay-over" class="overlay hidden">
+  <div class="dialog">
+    <h3 id="overTitle">Партия окончена</h3>
+    <div id="overText"></div>
+    <div class="dialog-btns">
+      <button id="overNew" class="primary">Новая партия</button>
+      <button id="overWatch">Посмотреть доску</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- фигуры: набор Cburnett (SVG) ---------- */
+var PIECES={
+  k:"https://upload.wikimedia.org/wikipedia/commons/4/42/Chess_klt45.svg",
+  q:"https://upload.wikimedia.org/wikipedia/commons/1/15/Chess_qlt45.svg",
+  r:"https://upload.wikimedia.org/wikipedia/commons/7/72/Chess_rlt45.svg",
+  b:"https://upload.wikimedia.org/wikipedia/commons/b/b1/Chess_blt45.svg",
+  n:"https://upload.wikimedia.org/wikipedia/commons/7/70/Chess_nlt45.svg",
+  p:"https://upload.wikimedia.org/wikipedia/commons/4/45/Chess_plt45.svg",
+  K:"https://upload.wikimedia.org/wikipedia/commons/f/f0/Chess_kdt45.svg",
+  Q:"https://upload.wikimedia.org/wikipedia/commons/4/47/Chess_qdt45.svg",
+  R:"https://upload.wikimedia.org/wikipedia/commons/f/ff/Chess_rdt45.svg",
+  B:"https://upload.wikimedia.org/wikipedia/commons/9/98/Chess_bdt45.svg",
+  N:"https://upload.wikimedia.org/wikipedia/commons/e/ef/Chess_ndt45.svg",
+  P:"https://upload.wikimedia.org/wikipedia/commons/c/c7/Chess_pdt45.svg"
+};
+var GLYPHS={p:"♟",n:"♞",b:"♝",r:"♜",q:"♛",k:"♚",P:"♙",N:"♘",B:"♗",R:"♖",Q:"♕",K:"♔"};
+
+/* ---------- состояние ---------- */
+var FILES=["a","b","c","d","e","f","g","h"];
+var game=new Chess();
+var rating=1200, colorChoice=null, playerColor="w", flipped=false;
+var started=false, gameOver=false, selected=null, pendingPromo=null;
+var engine=null, engineReady=false, pendingCmds=[], engineTimeout=null;
+var expectedFen=null, awaitingMove=false;
+
+function $(id){return document.getElementById(id);}
+function setStatus(t){$("status").textContent=t;}
+function showScreen(name){
+  $("screen-level").classList.toggle("hidden", name!=="level");
+  $("screen-color").classList.toggle("hidden", name!=="color");
+  $("screen-game").classList.toggle("hidden", name!=="game");
+}
+function ratingToSkill(r){return Math.max(0,Math.min(20,Math.round((r-800)/100)));}
+function ratingToMovetime(r){return Math.round(100+(r-800)/2);}
+function updateElo(){
+  $("eloValue").textContent=rating;
+  $("eloMinus").disabled=rating<=800;
+  $("eloPlus").disabled=rating>=2800;
+}
+
+/* ---------- сохранение ---------- */
+function saveAll(){
+  try{ localStorage.setItem("sh_settings", JSON.stringify({rating:rating,color:colorChoice})); }catch(e){}
+  if(started && !gameOver){
+    try{ localStorage.setItem("sh_game", JSON.stringify({pgn:game.pgn(),fen:game.fen(),color:playerColor})); }catch(e){}
+  }
+}
+function clearSavedGame(){ try{ localStorage.removeItem("sh_game"); }catch(e){} }
+
+/* ---------- движок ---------- */
+function ensureEngine(){
+  if(engine) return;
+  setStatus("Загрузка движка…");
+  try{
+    var src="importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');";
+    var blob=new Blob([src],{type:"text/javascript"});
+    engine=new Worker(URL.createObjectURL(blob));
+  }catch(e){
+    setStatus("Не удалось запустить движок: "+e.message);
+    engine=null; return;
+  }
+  engine.onmessage=function(e){
+    var d=e.data;
+    onEngineLine(typeof d==="string"?d:(d&&d.data?String(d.data):""));
+  };
+  engine.onerror=function(e){
+    setStatus("Ошибка движка: "+((e&&e.message)||"не удалось загрузить"));
+  };
+  engineReady=false; awaitingMove=false;
+  engine.postMessage("uci"); /* напрямую: команда не должна ждать readyok */
+  if(engineTimeout) clearTimeout(engineTimeout);
+  engineTimeout=setTimeout(function(){
+    if(!engineReady) setStatus("Движок не отвечает. Проверьте интернет и обновите страницу.");
+  },25000);
+}
+function onEngineLine(line){
+  if(typeof line!=="string"||!line) return;
+  if(line.indexOf("uciok")===0){
+    engine.postMessage("setoption name Skill Level value "+ratingToSkill(rating));
+    engine.postMessage("isready");
+    return;
+  }
+  if(line.indexOf("readyok")===0){
+    engineReady=true;
+    if(engineTimeout){clearTimeout(engineTimeout); engineTimeout=null;}
+    while(pendingCmds.length) engine.postMessage(pendingCmds.shift());
+    refreshStatus();
+    return;
+  }
+  if(line.indexOf("bestmove")===0){
+    awaitingMove=false;
+    applyEngineMove(line.split(" ")[1]);
+  }
+}
+function engineMove(){
+  if(!engine||!engineReady||!started||gameOver||game.turn()===playerColor) return;
+  if(awaitingMove) return;
+  expectedFen=game.fen();
+  awaitingMove=true;
+  engine.postMessage("position fen "+expectedFen);
+  engine.postMessage("go movetime "+ratingToMovetime(rating));
+}
+function applyEngineMove(best){
+  if(!best||best==="(none)"||best==="none") return;
+  if(!expectedFen||game.fen()!==expectedFen) return; /* устаревший ответ */
+  if(gameOver) return;
+  var mv={from:best.slice(0,2),to:best.slice(2,4)};
+  if(best.length>4) mv.promotion=best[4];
+  if(game.move(mv)){
+    render(); saveAll();
+    if(checkGameOver()) return;
+  }
+  refreshStatus();
+}
+function stopEngine(){
+  if(engine){ try{ engine.postMessage("stop"); }catch(e){} }
+  expectedFen=null; awaitingMove=false;
+}
+function applySkill(){
+  if(engineReady) engine.postMessage("setoption name Skill Level value "+ratingToSkill(rating));
+}
+
+/* ---------- статус ---------- */
+function refreshStatus(){
+  if(!started||gameOver) return;
+  if(game.turn()===playerColor){
+    setStatus("Ваш ход");
+  }else{
+    setStatus("Ход компьютера…");
+    if(engineReady) engineMove();
+  }
+}
+
+/* ---------- доска ---------- */
+function pieceEl(type,color){
+  var key=(color==="w")?type:type.toUpperCase();
+  var img=document.createElement("img");
+  img.className="piece"; img.src=PIECES[key]; img.alt="";
+  img.onerror=function(){
+    var s=document.createElement("span");
+    s.className="glyph "+(color==="w"?"wg":"bg");
+    s.textContent=GLYPHS[key];
+    if(this.parentNode) this.replaceWith(s);
+  };
+  return img;
+}
+function findKing(color){
+  var b=game.board();
+  for(var i=0;i<8;i++) for(var j=0;j<8;j++){
+    var p=b[i][j];
+    if(p&&p.type==="k"&&p.color===color) return FILES[j]+(8-i);
+  }
+  return null;
+}
+function render(){
+  var boardEl=$("board");
+  boardEl.innerHTML="";
+  var ranks=["8","7","6","5","4","3","2","1"];
+  var files=FILES.slice();
+  if(flipped){ ranks.reverse(); files.reverse(); }
+  var hist=game.history({verbose:true});
+  var last=hist.length?hist[hist.length-1]:null;
+  var checkSq=game.in_check()?findKing(game.turn()):null;
+  var targets=selected?game.moves({square:selected,verbose:true}):[];
+  for(var r=0;r<8;r++){
+    for(var c=0;c<8;c++){
+      var sq=files[c]+ranks[r];
+      var f=sq.charCodeAt(0)-97, ri=parseInt(sq[1],10)-1;
+      var light=((f+ri)%2===1);
+      var cell=document.createElement("div");
+      cell.className="sq "+(light?"light":"dark");
+      cell.setAttribute("data-sq",sq);
+      if(last&&(sq===last.from||sq===last.to)) cell.classList.add("last");
+      if(sq===selected) cell.classList.add("sel");
+      if(sq===checkSq) cell.classList.add("check");
+      var p=game.get(sq);
+      if(p) cell.appendChild(pieceEl(p.type,p.color));
+      for(var i=0;i<targets.length;i++){
+        if(targets[i].to===sq){
+          var d=document.createElement("span");
+          d.className="dot"+(targets[i].captured?" cap":"");
+          cell.appendChild(d);
+        }
+      }
+      boardEl.appendChild(cell);
+    }
+  }
+}
+
+/* ---------- ходы игрока ---------- */
+function onCellClick(sq){
+  if(!started||gameOver||game.turn()!==playerColor) return;
+  if(selected){
+    if(sq===selected){ selected=null; render(); return; }
+    var mv=game.moves({square:selected,verbose:true}).filter(function(m){return m.to===sq;});
+    if(mv.length){
+      if(mv[0].promotion){ pendingPromo={from:selected,to:sq}; showPromo(); return; }
+      makePlayerMove({from:selected,to:sq});
+      return;
+    }
+  }
+  var p=game.get(sq);
+  if(p&&p.color===playerColor) selected=sq; else selected=null;
+  render();
+}
+function makePlayerMove(m){
+  var res=game.move(m);
+  if(!res){ render(); return; }
+  selected=null; render(); saveAll();
+  if(checkGameOver()) return;
+  refreshStatus();
+}
+function showPromo(){
+  var row=$("promoRow"); row.innerHTML="";
+  ["q","r","b","n"].forEach(function(t){
+    var btn=document.createElement("button");
+    btn.className="promo-btn";
+    btn.appendChild(pieceEl(t,playerColor));
+    btn.onclick=function(){
+      $("overlay-promo").classList.add("hidden");
+      var pp=pendingPromo; pendingPromo=null;
+      if(pp) makePlayerMove({from:pp.from,to:pp.to,promotion:t});
+    };
+    row.appendChild(btn);
+  });
+  $("overlay-promo").classList.remove("hidden");
+}
+
+/* ---------- конец партии ---------- */
+function checkGameOver(){
+  if(!game.game_over()) return false;
+  gameOver=true;
+  var title="Партия окончена", text="";
+  if(game.in_checkmate()){
+    title="Мат";
+    text=(game.turn()===playerColor)?"Вам мат. Компьютер: "+rating+" Эло.":"Мат! Вы победили. Компьютер: "+rating+" Эло.";
+  }else if(game.in_stalemate()){
+    title="Пат"; text="Ничья: у сторон нет ходов.";
+  }else if(game.in_threefold_repetition()){
+    title="Ничья"; text="Троекратное повторение позиции.";
+  }else if(game.insufficient_material()){
+    title="Ничья"; text="Недостаточно материала для мата.";
+  }else{
+    title="Ничья"; text="Правило 50 ходов.";
+  }
+  setStatus("Партия окончена");
+  showOver(title,text);
+  clearSavedGame();
+  return true;
+}
+function showOver(title,text){
+  $("overTitle").textContent=title;
+  $("overText").textContent=text;
+  $("overlay-over").classList.remove("hidden");
+}
+
+/* ---------- управление партией ---------- */
+function newGameMenu(){
+  stopEngine();
+  started=false; gameOver=false;
+  clearSavedGame();
+  showScreen("level");
+}
+function startGame(color){
+  playerColor=color;
+  flipped=(color==="b"); /* белые играют — белые снизу */
+  game.reset(); gameOver=false; selected=null; pendingPromo=null; started=true;
+  showScreen("game");
+  render();
+  ensureEngine();
+  applySkill();
+  refreshStatus();
+  saveAll();
+}
+function resumeGame(d){
+  game=new Chess();
+  var ok=false;
+  if(d.pgn){ try{ ok=game.load_pgn(d.pgn); }catch(e){ ok=false; } }
+  if(!ok&&d.fen){ try{ ok=game.load(d.fen); }catch(e){ ok=false; } }
+  if(!ok){ showScreen("level"); return; }
+  playerColor=d.color;
+  flipped=(playerColor==="b");
+  gameOver=false; selected=null; started=true;
+  showScreen("game");
+  render();
+  ensureEngine();
+  refreshStatus();
+}
+function resign(){
+  if(!started||gameOver) return;
+  stopEngine();
+  gameOver=true; selected=null;
+  setStatus("Партия окончена");
+  showOver("Вы сдались","Компьютер: "+rating+" Эло.");
+  clearSavedGame();
+}
+function openFen(){
+  $("fenInput").value=game.fen();
+  $("fenError").textContent="";
+  $("overlay-fen").classList.remove("hidden");
+}
+function loadFen(){
+  var val=$("fenInput").value.trim();
+  var t=new Chess();
+  if(!val||!t.load(val)){
+    $("fenError").textContent="Не удалось разобрать код позиции. Проверьте формат FEN.";
+    return;
+  }
+  stopEngine();
+  game.load(val);
+  selected=null; pendingPromo=null; gameOver=false;
+  playerColor=game.turn();
+  flipped=(playerColor==="b");
+  colorChoice=playerColor;
+  $("overlay-fen").classList.add("hidden");
+  showScreen("game"); started=true;
+  render();
+  ensureEngine(); applySkill();
+  refreshStatus(); saveAll();
+}
+
+/* ---------- события ---------- */
+$("board").addEventListener("click",function(ev){
+  var cell=ev.target.closest(".sq");
+  if(cell&&cell.dataset.sq) onCellClick(cell.dataset.sq);
+});
+$("eloMinus").onclick=function(){ rating=Math.max(800,rating-100); updateElo(); saveAll(); };
+$("eloPlus").onclick=function(){ rating=Math.min(2800,rating+100); updateElo(); saveAll(); };
+$("btnNext").onclick=function(){ showScreen("color"); };
+$("btnBack").onclick=function(){ showScreen("level"); };
+Array.prototype.forEach.call(document.querySelectorAll(".color-btn"),function(btn){
+  btn.onclick=function(){
+    colorChoice=btn.dataset.color;
+    var c=(colorChoice==="r")?(Math.random()<0.5?"w":"b"):colorChoice;
+    saveAll();
+    startGame(c);
+  };
+});
+$("btnNew").onclick=newGameMenu;
+$("btnResign").onclick=resign;
+$("btnFen").onclick=openFen;
+$("fenCancel").onclick=function(){ $("overlay-fen").classList.add("hidden"); };
+$("fenLoad").onclick=loadFen;
+$("overNew").onclick=function(){ $("overlay-over").classList.add("hidden"); newGameMenu(); };
+$("overWatch").onclick=function(){ $("overlay-over").classList.add("hidden"); };
+
+/* ---------- старт ---------- */
+(function init(){
+  var s=null;
+  try{ s=JSON.parse(localStorage.getItem("sh_settings")); }catch(e){}
+  if(s){
+    if(typeof s.rating==="number") rating=Math.min(2800,Math.max(800,s.rating));
+    if(s.color) colorChoice=s.color;
+  }
+  updateElo();
+  var g=null;
+  try{ g=JSON.parse(localStorage.getItem("sh_game")); }catch(e){}
+  if(g&&(g.color==="w"||g.color==="b")) resumeGame(g); else showScreen("level");
+})();
+})();
+</script>
+</body>
+</html>

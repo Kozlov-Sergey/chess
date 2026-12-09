@@ -65,6 +65,16 @@ button:disabled{opacity:.45; cursor:default}
 .promo-row{display:flex; gap:10px; justify-content:center; margin-top:14px; flex-wrap:wrap}
 .promo-btn{padding:8px}
 .promo-btn img{width:56px; height:56px; display:block}
+#movePanel{margin:12px auto 0; max-width:560px; background:var(--card); border-radius:12px; padding:10px 12px; text-align:left}
+#navRow{display:flex; gap:8px; justify-content:center; margin-bottom:8px}
+#navRow button{padding:6px 14px; font-size:16px; line-height:1}
+#moveList{max-height:190px; overflow-y:auto; font:14px/1.9 ui-monospace,Menlo,Consolas,monospace}
+.mrow{display:grid; grid-template-columns:2.4em 1fr 1fr}
+.mnum{color:var(--muted)}
+.mv{cursor:pointer; padding:0 6px; border-radius:6px; justify-self:start}
+.mv:hover{background:#3a4149}
+.mv.cur{background:var(--accent); color:#fff}
+#replayHint{color:#e8c559; font-size:12px; min-height:16px; margin-top:6px; text-align:center}
 textarea{
   width:100%; background:#22272b; border:1px solid var(--line); border-radius:8px;
   color:var(--text); padding:10px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:14px; resize:vertical;
@@ -72,6 +82,24 @@ textarea{
 .error{color:#ff9a9a; font-size:14px; margin-top:8px; min-height:18px}
 .dialog-btns{display:flex; gap:10px; justify-content:center; margin-top:14px; flex-wrap:wrap}
 #overText{color:var(--muted); margin-top:8px}
+
+/* --- панель анализа --- */
+#analysisPanel{margin:12px auto 0; max-width:560px; background:var(--card); border-radius:12px; padding:12px; text-align:left}
+.an-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px}
+.an-head h2{margin:0}
+#anProgress{color:var(--muted); font-size:13px; min-height:16px; margin:2px 0 6px}
+#anChart{width:100%; height:170px; display:block; border-radius:8px; cursor:pointer}
+#anDepthRow{display:flex; align-items:center; gap:8px; margin:4px 0 6px; color:var(--muted); font-size:13px}
+#anDepth{
+  font:inherit; color:var(--text); background:#22272b; border:1px solid var(--line);
+  border-radius:8px; padding:6px 8px; cursor:pointer;
+}
+.an-list{margin-top:8px; max-height:220px; overflow-y:auto; font-size:13px; line-height:1.8}
+.an-item{display:flex; gap:10px; justify-content:space-between; padding:2px 8px; border-radius:6px; cursor:pointer}
+.an-item:hover{background:#3a4149}
+.an-item.blunder{color:#ff9a9a}
+.an-item.mistake{color:#e8c559}
+.an-item.inacc{color:#b9c2c9}
 </style>
 </head>
 <body>
@@ -122,6 +150,42 @@ textarea{
       <button id="btnNew">Новая партия</button>
       <button id="btnResign" class="danger">Сдаться</button>
       <button id="btnFen">Вставить код позиции</button>
+      <button id="btnPgn">Вставить партию</button>
+      <button id="btnAnalysis">Анализ партии</button>
+    </div>
+    <div id="movePanel">
+      <div id="navRow">
+        <button id="btnFirst" title="В начало (Home)">⏮</button>
+        <button id="btnPrev" title="Назад (←)">◀</button>
+        <button id="navNext" title="Вперёд (→)">▶</button>
+        <button id="btnLast" title="К текущей позиции (End)">⏭</button>
+      </div>
+      <div id="moveList"></div>
+      <div id="replayHint"></div>
+    </div>
+
+    <div id="analysisPanel" class="hidden">
+      <div class="an-head">
+        <h2>Анализ партии</h2>
+        <button id="btnRunAnalysis" class="primary">Анализировать</button>
+      </div>
+      <div id="anDepthRow">
+        <label for="anDepth">Глубина расчёта:</label>
+        <select id="anDepth">
+          <option value="4">4 — очень быстро</option>
+          <option value="6">6 — быстро</option>
+          <option value="8">8</option>
+          <option value="10" selected>10 — по умолчанию</option>
+          <option value="14">14 — точнее</option>
+          <option value="18">18 — медленно</option>
+          <option value="24">24 — очень долго</option>
+          <option value="30">30 — только для коротких партий</option>
+        </select>
+        <span>полуходов</span>
+      </div>
+      <div id="anProgress"></div>
+      <canvas id="anChart"></canvas>
+      <div id="anList" class="an-list"></div>
     </div>
   </section>
 </div>
@@ -142,6 +206,19 @@ textarea{
     <div class="dialog-btns">
       <button id="fenLoad" class="primary">Загрузить позицию</button>
       <button id="fenCancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<div id="overlay-pgn" class="overlay hidden">
+  <div class="dialog">
+    <h3>Вставить партию</h3>
+    <p class="hint">PGN — стандартная запись партии. Подойдёт как полная запись с заголовками, так и просто перечисление ходов. Игра продолжится с конечной позиции: вы играете за сторону, чей сейчас ход.</p>
+    <textarea id="pgnInput" rows="8" placeholder="1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 ..."></textarea>
+    <div id="pgnError" class="error"></div>
+    <div class="dialog-btns">
+      <button id="pgnLoad" class="primary">Загрузить партию</button>
+      <button id="pgnCancel">Отмена</button>
     </div>
   </div>
 </div>
@@ -185,6 +262,7 @@ var rating=1200, colorChoice=null, playerColor="w", flipped=false;
 var started=false, gameOver=false, selected=null, pendingPromo=null;
 var engine=null, engineReady=false, pendingCmds=[], engineTimeout=null;
 var expectedFen=null, awaitingMove=false;
+var viewIndex=-1, viewGame=null; /* -1 — текущая позиция, 0..N — просмотр после N ходов */
 
 function $(id){return document.getElementById(id);}
 function setStatus(t){$("status").textContent=t;}
@@ -209,6 +287,14 @@ function saveAll(){
   }
 }
 function clearSavedGame(){ try{ localStorage.removeItem("sh_game"); }catch(e){} }
+function saveAnDepth(){
+  try{ localStorage.setItem("sh_an_depth", $("anDepth").value); }catch(e){}
+}
+function loadAnDepth(){
+  try{ var v=localStorage.getItem("sh_an_depth"); if(v) $("anDepth").value=v; }catch(e){}
+}
+loadAnDepth();
+$("anDepth").onchange=saveAnDepth;
 
 /* ---------- движок ---------- */
 function ensureEngine(){
@@ -286,6 +372,11 @@ function applySkill(){
 /* ---------- статус ---------- */
 function refreshStatus(){
   if(!started||gameOver) return;
+  if(viewIndex>=0){
+    if(viewIndex===0) setStatus("Просмотр партии: начальная позиция");
+    else setStatus("Просмотр партии: ход "+(Math.floor(viewIndex/2)+1)+((viewIndex%2===0)?" — белые":" — чёрные"));
+    return;
+  }
   if(game.turn()===playerColor){
     setStatus("Ваш ход");
   }else{
@@ -307,8 +398,9 @@ function pieceEl(type,color){
   };
   return img;
 }
-function findKing(color){
-  var b=game.board();
+function findKing(color,g){
+  g=g||game;
+  var b=g.board();
   for(var i=0;i<8;i++) for(var j=0;j<8;j++){
     var p=b[i][j];
     if(p&&p.type==="k"&&p.color===color) return FILES[j]+(8-i);
@@ -321,10 +413,11 @@ function render(){
   var ranks=["8","7","6","5","4","3","2","1"];
   var files=FILES.slice();
   if(flipped){ ranks.reverse(); files.reverse(); }
-  var hist=game.history({verbose:true});
+  var g=(viewIndex>=0)?viewGame:game;
+  var hist=g.history({verbose:true});
   var last=hist.length?hist[hist.length-1]:null;
-  var checkSq=game.in_check()?findKing(game.turn()):null;
-  var targets=selected?game.moves({square:selected,verbose:true}):[];
+  var checkSq=g.in_check()?findKing(g.turn(),g):null;
+  var targets=(viewIndex<0&&selected)?game.moves({square:selected,verbose:true}):[];
   for(var r=0;r<8;r++){
     for(var c=0;c<8;c++){
       var sq=files[c]+ranks[r];
@@ -336,7 +429,7 @@ function render(){
       if(last&&(sq===last.from||sq===last.to)) cell.classList.add("last");
       if(sq===selected) cell.classList.add("sel");
       if(sq===checkSq) cell.classList.add("check");
-      var p=game.get(sq);
+      var p=g.get(sq);
       if(p) cell.appendChild(pieceEl(p.type,p.color));
       for(var i=0;i<targets.length;i++){
         if(targets[i].to===sq){
@@ -348,11 +441,67 @@ function render(){
       boardEl.appendChild(cell);
     }
   }
+  renderMoves();
+}
+
+/* ---------- просмотр партии по ходам (PGN) ---------- */
+function liveLength(){ return game.history().length; }
+function setView(i){
+  var n=liveLength();
+  if(i>n) i=n;
+  if(i<0) i=-1;
+  viewIndex=i;
+  if(viewIndex>=0){
+    viewGame=new Chess();
+    if(viewIndex>0){
+      var hist=game.history();
+      for(var k=0;k<viewIndex;k++) viewGame.move(hist[k]);
+    }
+    stopEngine(); /* на время просмотра движок молчит */
+    selected=null;
+    if(pendingPromo){ pendingPromo=null; $("overlay-promo").classList.add("hidden"); }
+  }
+  $("replayHint").textContent="";
+  render();
+  anDraw();
+}
+function stepView(dir){
+  var n=liveLength();
+  if(!n||!started) return;
+  var v=(viewIndex<0)?n:viewIndex;
+  v=Math.max(0,Math.min(n,v+dir));
+  setView(v===n?-1:v);
+}
+function renderMoves(){
+  var hist=game.history();
+  var box=$("moveList");
+  if(!hist.length){
+    box.innerHTML="<div class='mnum' style='padding:2px 6px'>Ходов пока нет</div>";
+    return;
+  }
+  var html="";
+  for(var i=0;i<hist.length;i+=2){
+    html+="<div class='mrow'><span class='mnum'>"+(i/2+1)+".</span>";
+    var curW=(viewIndex===i+1)||(viewIndex<0&&i+1===hist.length);
+    html+="<span class='mv"+(curW?" cur":"")+"' data-i='"+(i+1)+"'>"+hist[i]+"</span>";
+    if(hist[i+1]!==undefined){
+      var curB=(viewIndex===i+2)||(viewIndex<0&&i+2===hist.length);
+      html+="<span class='mv"+(curB?" cur":"")+"' data-i='"+(i+2)+"'>"+hist[i+1]+"</span>";
+    }else html+="<span></span>";
+    html+="</div>";
+  }
+  box.innerHTML=html;
+  var cur=box.querySelector(".mv.cur");
+  if(cur&&cur.scrollIntoView) cur.scrollIntoView({block:"nearest"});
 }
 
 /* ---------- ходы игрока ---------- */
 function onCellClick(sq){
   if(!started||gameOver||game.turn()!==playerColor) return;
+  if(viewIndex>=0){
+    $("replayHint").textContent="Вы в режиме просмотра. Вернитесь к текущей позиции кнопкой ⏭.";
+    return;
+  }
   if(selected){
     if(sq===selected){ selected=null; render(); return; }
     var mv=game.moves({square:selected,verbose:true}).filter(function(m){return m.to===sq;});
@@ -421,6 +570,8 @@ function showOver(title,text){
 function newGameMenu(){
   stopEngine();
   started=false; gameOver=false;
+  viewIndex=-1; viewGame=null;
+  $("replayHint").textContent="";
   clearSavedGame();
   showScreen("level");
 }
@@ -428,6 +579,8 @@ function startGame(color){
   playerColor=color;
   flipped=(color==="b"); /* белые играют — белые снизу */
   game.reset(); gameOver=false; selected=null; pendingPromo=null; started=true;
+  viewIndex=-1; viewGame=null;
+  $("replayHint").textContent="";
   showScreen("game");
   render();
   ensureEngine();
@@ -444,6 +597,7 @@ function resumeGame(d){
   playerColor=d.color;
   flipped=(playerColor==="b");
   gameOver=false; selected=null; started=true;
+  viewIndex=-1; viewGame=null;
   showScreen("game");
   render();
   ensureEngine();
@@ -472,6 +626,7 @@ function loadFen(){
   stopEngine();
   game.load(val);
   selected=null; pendingPromo=null; gameOver=false;
+  viewIndex=-1; viewGame=null;
   playerColor=game.turn();
   flipped=(playerColor==="b");
   colorChoice=playerColor;
@@ -480,6 +635,225 @@ function loadFen(){
   render();
   ensureEngine(); applySkill();
   refreshStatus(); saveAll();
+}
+
+function openPgn(){
+  $("pgnInput").value="";
+  $("pgnError").textContent="";
+  $("overlay-pgn").classList.remove("hidden");
+  setTimeout(function(){ $("pgnInput").focus(); },0);
+}
+function loadPgn(){
+  var val=$("pgnInput").value.trim();
+  var t=new Chess(), ok=false;
+  try{ ok=t.load_pgn(val,{sloppy:true}); }catch(e){ ok=false; }
+  if(!val||!ok){
+    $("pgnError").textContent="Не удалось разобрать партию. Проверьте формат PGN.";
+    return;
+  }
+  stopEngine();
+  game=new Chess();
+  game.load_pgn(val,{sloppy:true});
+  selected=null; pendingPromo=null; gameOver=false;
+  viewIndex=-1; viewGame=null;
+  playerColor=game.turn();
+  flipped=(playerColor==="b");
+  colorChoice=playerColor;
+  $("overlay-pgn").classList.add("hidden");
+  showScreen("game"); started=true;
+  render();
+  ensureEngine(); applySkill();
+  refreshStatus(); saveAll();
+}
+
+/* ---------- анализ партии ---------- */
+var anEngine=null, anReady=false, anPending=false;
+var anDepthVal=10;
+var anRun=false, anIdx=0, anCount=0;
+var anFens=[], anScores=[], anBest=[], anMarks=[];
+var anFinalFen=null;
+
+function setAnMsg(t){ $("anProgress").textContent=t; }
+
+function ensureAnEngine(){
+  if(anEngine) return;
+  try{
+    var src2="importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');";
+    var blob=new Blob([src2],{type:"text/javascript"});
+    anEngine=new Worker(URL.createObjectURL(blob));
+  }catch(e){
+    setAnMsg("Не удалось запустить движок анализа: "+e.message);
+    anEngine=null; return;
+  }
+  anEngine.onmessage=function(e){
+    var d=e.data;
+    anOnLine(typeof d==="string"?d:(d&&d.data?String(d.data):""));
+  };
+  anEngine.onerror=function(){
+    anRun=false;
+    $("anDepth").disabled=false; $("btnRunAnalysis").disabled=false;
+    setAnMsg("Ошибка движка анализа. Проверьте интернет и попробуйте снова.");
+  };
+  anEngine.postMessage("uci");
+}
+function anOnLine(line){
+  if(typeof line!=="string"||!line) return;
+  if(line.indexOf("uciok")===0){ anEngine.postMessage("isready"); return; }
+  if(line.indexOf("readyok")===0){
+    anReady=true;
+    if(anPending){ anPending=false; anGoNext(); }
+    return;
+  }
+  if(!anRun) return;
+  if(line.indexOf("info")===0){
+    var m=line.match(/score (cp|mate) (-?\d+)/);
+    if(m) anScores[anIdx]={type:m[1],value:parseInt(m[2],10)};
+    var p=line.indexOf(" pv ");
+    if(p>0) anBest[anIdx]=line.slice(p+4).split(" ")[0];
+    return;
+  }
+  if(line.indexOf("bestmove")===0){
+    anIdx++;
+    if(anIdx<anCount) anGoNext();
+    else{ anRun=false; anBuildList(); $("anDepth").disabled=false; $("btnRunAnalysis").disabled=false; }
+    updateAnProgress(); anDraw();
+  }
+}
+function anGoNext(){
+  anEngine.postMessage("position fen "+anFens[anIdx]);
+  anEngine.postMessage("go depth "+anDepthVal);
+}
+function startAnalysis(){
+  var hist=game.history();
+  if(!hist.length){ setAnMsg("Партия пуста — нечего анализировать."); return; }
+  if(!anEngine){ ensureAnEngine(); if(!anEngine) return; }
+  anFens=[]; anScores=[]; anBest=[]; anMarks=[];
+  var g=new Chess();
+  anFens.push(g.fen());
+  for(var i=0;i<hist.length;i++){ g.move(hist[i]); anFens.push(g.fen()); }
+  anDepthVal=parseInt($("anDepth").value,10)||10;
+  anCount=anFens.length; anIdx=0; anRun=true;
+  anFinalFen=game.fen();
+  $("anDepth").disabled=true; $("btnRunAnalysis").disabled=true;
+  $("anList").innerHTML="";
+  if(anReady) anGoNext();
+  else{ anPending=true; anEngine.postMessage("isready"); }
+  updateAnProgress(); anDraw();
+}
+function scCp(sc){
+  if(!sc) return null;
+  return sc.type==="mate"?(sc.value>0?10000:-10000):sc.value;
+}
+function evalWhite(i){
+  var cp=scCp(anScores[i]);
+  if(cp===null) return null;
+  return ((i%2===0)?"w":"b")==="w"?cp:-cp;
+}
+function bestSan(i){
+  var uci=anBest[i];
+  if(!uci||uci==="(none)") return "";
+  try{
+    var g=new Chess(), hist=game.history();
+    for(var k=0;k<i;k++) g.move(hist[k]);
+    var mv={from:uci.slice(0,2),to:uci.slice(2,4)};
+    if(uci.length>4) mv.promotion=uci[4];
+    if(g.move(mv)){ var h=g.history(); return h[h.length-1]; }
+  }catch(e){}
+  return uci;
+}
+function updateAnProgress(){
+  var el=$("anProgress");
+  if(anRun){ el.textContent="Анализ: позиция "+(anIdx+1)+" из "+anCount; return; }
+  if(anFens.length&&anFinalFen&&game.fen()!==anFinalFen){
+    el.textContent="Партия изменилась после анализа — запустите анализ заново.";
+    return;
+  }
+  if(anFens.length){ el.textContent="Анализ завершён."; return; }
+  el.textContent="";
+}
+function anBuildList(){
+  var box=$("anList"); box.innerHTML="";
+  var hist=game.history();
+  if(!hist.length) return;
+  anMarks=[];
+  var rows="";
+  for(var i=0;i<anCount-1;i++){
+    var s1=scCp(anScores[i]), s2=scCp(anScores[i+1]);
+    if(s1===null||s2===null) continue;
+    var loss=s1+s2; /* центипешки с точки зрения делавшего ход */
+    if(loss<50) continue;
+    var cls,kind;
+    if(loss>=250){ cls="blunder"; kind="??"; }
+    else if(loss>=100){ cls="mistake"; kind="?"; }
+    else{ cls="inacc"; kind="?!"; }
+    anMarks.push({i:i,kind:cls});
+    var num=Math.floor(i/2)+1;
+    var side=(i%2===0)?"белые":"чёрные";
+    var best=bestSan(i);
+    rows+="<div class='an-item "+cls+"' data-i='"+i+"'>"+
+      "<span>Ход "+num+" ("+side+"): "+sanEsc(hist[i])+kind+"</span>"+
+      "<span class='an-loss'>потеря "+(loss/100).toFixed(1)+(best?" · лучше: "+best:"")+"</span></div>";
+  }
+  if(!rows) box.innerHTML="<div style='color:var(--muted);padding:2px 6px'>Серьёзных потерь не найдено.</div>";
+  else box.innerHTML=rows;
+}
+function sanEsc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function anDraw(){
+  var cv=$("anChart");
+  if(!cv||$("analysisPanel").classList.contains("hidden")) return;
+  var h=170, dpr=window.devicePixelRatio||1;
+  var w=cv.clientWidth;
+  if(!w) return;
+  cv.width=w*dpr; cv.height=h*dpr;
+  var ctx=cv.getContext("2d");
+  ctx.scale(dpr,dpr);
+  ctx.fillStyle="#242a2f"; ctx.fillRect(0,0,w,h);
+  var n=anFens.length;
+  var any=false;
+  for(var i=0;i<n;i++) if(anScores[i]){ any=true; break; }
+  if(!n||!any){
+    ctx.fillStyle="#9aa3a9"; ctx.font="13px system-ui,sans-serif"; ctx.textAlign="center";
+    ctx.fillText("Запустите анализ, чтобы увидеть график оценок", w/2, h/2);
+    return;
+  }
+  var pad=6, mid=h/2, amp=h/2-10;
+  var xs=[],ys=[];
+  for(var i=0;i<n;i++){
+    var e=evalWhite(i);
+    if(e===null){ xs.push(null); ys.push(null); continue; }
+    var cl=Math.max(-800,Math.min(800,e));
+    xs.push(pad+(w-2*pad)*i/(n-1));
+    ys.push(mid-cl/800*amp);
+  }
+  for(var i=0;i<n-1;i++){
+    if(ys[i]===null||ys[i+1]===null) continue;
+    var ym=(ys[i]+ys[i+1])/2;
+    var light=(ym<mid);
+    ctx.beginPath();
+    ctx.moveTo(xs[i],mid); ctx.lineTo(xs[i],ys[i]);
+    ctx.lineTo(xs[i+1],ys[i+1]); ctx.lineTo(xs[i+1],mid);
+    ctx.closePath();
+    ctx.fillStyle=light?"rgba(240,240,235,.92)":"rgba(16,19,22,.75)";
+    ctx.fill();
+    ctx.strokeStyle=light?"#f2f2ee":"#0d1013";
+    ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.moveTo(xs[i],ys[i]); ctx.lineTo(xs[i+1],ys[i+1]); ctx.stroke();
+  }
+  ctx.strokeStyle="rgba(255,255,255,.22)"; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(pad,mid); ctx.lineTo(w-pad,mid); ctx.stroke();
+  for(var i=0;i<anMarks.length;i++){
+    var j=anMarks[i].i+1;
+    if(ys[j]===null) continue;
+    ctx.beginPath(); ctx.arc(xs[j],ys[j],4.5,0,Math.PI*2);
+    ctx.fillStyle=(anMarks[i].kind==="blunder")?"#e05a5a":(anMarks[i].kind==="mistake")?"#e8c559":"#9aa3a9";
+    ctx.fill();
+    ctx.strokeStyle="rgba(0,0,0,.5)"; ctx.lineWidth=1; ctx.stroke();
+  }
+  var vi=(viewIndex<0)?n-1:Math.min(viewIndex,n-1);
+  if(xs[vi]!==null){
+    ctx.strokeStyle="#e8c559"; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.moveTo(xs[vi],3); ctx.lineTo(xs[vi],h-3); ctx.stroke();
+  }
 }
 
 /* ---------- события ---------- */
@@ -506,6 +880,44 @@ $("fenCancel").onclick=function(){ $("overlay-fen").classList.add("hidden"); };
 $("fenLoad").onclick=loadFen;
 $("overNew").onclick=function(){ $("overlay-over").classList.add("hidden"); newGameMenu(); };
 $("overWatch").onclick=function(){ $("overlay-over").classList.add("hidden"); };
+$("btnFirst").onclick=function(){ if(liveLength()>0) setView(0); };
+$("btnPrev").onclick=function(){ stepView(-1); };
+$("navNext").onclick=function(){ stepView(1); };
+$("btnPgn").onclick=openPgn;
+$("pgnCancel").onclick=function(){ $("overlay-pgn").classList.add("hidden"); };
+$("pgnLoad").onclick=loadPgn;
+$("btnLast").onclick=function(){ if(liveLength()>0) setView(-1); };
+$("btnAnalysis").onclick=function(){
+  var p=$("analysisPanel");
+  p.classList.toggle("hidden");
+  if(!p.classList.contains("hidden")) anDraw();
+};
+$("btnRunAnalysis").onclick=startAnalysis;
+$("anChart").addEventListener("click",function(ev){
+  if(!anFens.length) return;
+  var r=this.getBoundingClientRect();
+  var x=ev.clientX-r.left;
+  var n=anFens.length;
+  var t=Math.round((x-6)/(r.width-12)*(n-1));
+  t=Math.max(0,Math.min(n-1,t));
+  setView(t===n-1?-1:t);
+});
+window.addEventListener("resize",anDraw);
+$("moveList").addEventListener("click",function(ev){
+  var mv=ev.target.closest(".mv");
+  if(mv) setView(parseInt(mv.dataset.i,10));
+});
+document.addEventListener("keydown",function(e){
+  if($("screen-game").classList.contains("hidden")) return;
+  if(!$("overlay-promo").classList.contains("hidden")) return;
+  if(!$("overlay-fen").classList.contains("hidden")) return;
+  if(!$("overlay-pgn").classList.contains("hidden")) return;
+  if(!$("overlay-over").classList.contains("hidden")) return;
+  if(e.key==="ArrowLeft"){ e.preventDefault(); stepView(-1); }
+  else if(e.key==="ArrowRight"){ e.preventDefault(); stepView(1); }
+  else if(e.key==="Home"){ e.preventDefault(); if(liveLength()>0) setView(0); }
+  else if(e.key==="End"){ e.preventDefault(); if(liveLength()>0) setView(-1); }
+});
 
 /* ---------- старт ---------- */
 (function init(){

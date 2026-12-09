@@ -369,7 +369,7 @@ function updateThreadsUI(){
   $("evalThreadsMinus").disabled=threads<=1;
   $("evalThreadsPlus").disabled=threads>=hwCores;
   var t="доступно ядер: "+hwCores;
-  if(!canMT) t+=" · многопоточность недоступна: проверьте, загрузился ли coi-serviceworker";
+  if(!canMT) t+=" · многопоточность недоступна: откройте игру через server.py";
   else if(mtFailed) t+=" · многопоточный движок не загрузился, работает 1 поток";
   $("evalThreadsHint").textContent=t;
 }
@@ -1070,7 +1070,7 @@ function stopEval(markStale){
 }
 function evOnLine(line){
   if(typeof line!=="string"||!line) return;
-  if(line.indexOf("uciok")===0){ evEngine.postMessage("isready"); return; }
+  if(line.indexOf("uciok")===0){ evEngine.postMessage("setoption name Threads value "+threads); evEngine.postMessage("isready"); return; }
   if(line.indexOf("readyok")===0){
     evReady=true;
     if(evPending){ evPending=false; evGo(); }

@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Шахматы против компьютера</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="coi-serviceworker.min.js"></script>
+<script src="chess.js"></script>
 <style>
 :root{
   --bg:#22272b; --card:#2b3136; --text:#e8e6e3; --muted:#9aa3a9;
@@ -100,6 +101,25 @@ textarea{
 .an-item.blunder{color:#ff9a9a}
 .an-item.mistake{color:#e8c559}
 .an-item.inacc{color:#b9c2c9}
+
+/* --- панель оценки позиции --- */
+#evalPanel{margin:12px auto 0;max-width:560px;background:var(--card);border-radius:12px;padding:12px;text-align:left}
+.ev-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 8px;color:var(--muted);font-size:13px}
+.ev-controls label{display:flex;align-items:center;gap:5px}
+#evalDepth{
+  font:inherit;color:var(--text);background:#22272b;border:1px solid var(--line);
+  border-radius:8px;padding:6px 8px;cursor:pointer;width:70px;
+}
+.ev-step{padding:4px 12px;font-size:14px;line-height:1}
+.ev-mpvrow{display:flex;align-items:center;gap:8px;flex-basis:100%}
+.ev-mpvval{min-width:2.2em;display:inline-block;text-align:center;font-weight:700;color:var(--text)}
+#evalInfo{color:var(--muted);font-size:13px;min-height:16px;margin:2px 0}
+.ev-lines{margin-top:2px;max-height:260px;overflow-y:auto;font-size:13px;line-height:1.9}
+.ev-line{display:flex;gap:10px;padding:2px 8px;border-radius:6px;align-items:baseline}
+.ev-line.ev-best{background:rgba(79,138,91,.14)}
+.ev-score{min-width:70px;font-weight:700;white-space:nowrap}
+.ev-pv{color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-word}
+.ev-depth{color:var(--muted);font-size:12px;min-width:52px;text-align:right}
 </style>
 </head>
 <body>
@@ -125,17 +145,17 @@ textarea{
     <h2>Выберите цвет фигур</h2>
     <div class="color-row">
       <button class="color-btn" data-color="w">
-        <img src="https://upload.wikimedia.org/wikipedia/commons/4/42/Chess_klt45.svg" alt="Белый король">
+        <img src="pieces/Chess_klt45.svg" alt="Белый король">
         <span>Белые</span>
       </button>
       <button class="color-btn" data-color="b">
-        <img src="https://upload.wikimedia.org/wikipedia/commons/f/f0/Chess_kdt45.svg" alt="Чёрный король">
+        <img src="pieces/Chess_kdt45.svg" alt="Чёрный король">
         <span>Чёрные</span>
       </button>
       <button class="color-btn" data-color="r">
         <span class="pair">
-          <img src="https://upload.wikimedia.org/wikipedia/commons/4/42/Chess_klt45.svg" alt="Белый король">
-          <img src="https://upload.wikimedia.org/wikipedia/commons/f/f0/Chess_kdt45.svg" alt="Чёрный король">
+          <img src="pieces/Chess_klt45.svg" alt="Белый король">
+          <img src="pieces/Chess_kdt45.svg" alt="Чёрный король">
         </span>
         <span>Случайно</span>
       </button>
@@ -151,7 +171,9 @@ textarea{
       <button id="btnResign" class="danger">Сдаться</button>
       <button id="btnFen">Вставить код позиции</button>
       <button id="btnPgn">Вставить партию</button>
+      <button id="btnCopyPgn">Скопировать партию</button>
       <button id="btnAnalysis">Анализ партии</button>
+      <button id="btnEval">Оценить позицию</button>
     </div>
     <div id="movePanel">
       <div id="navRow">
@@ -186,6 +208,37 @@ textarea{
       <div id="anProgress"></div>
       <canvas id="anChart"></canvas>
       <div id="anList" class="an-list"></div>
+    </div>
+
+    <div id="evalPanel" class="hidden">
+      <div class="an-head">
+        <h2>Оценка позиции</h2>
+        <span>
+          <button id="btnEvalRun" class="primary">Оценить</button>
+          <button id="btnEvalStop" class="danger hidden">Стоп</button>
+        </span>
+      </div>
+      <div class="ev-controls">
+        <label for="evalDepth">Глубина:</label>
+        <input id="evalDepth" type="number" min="1" max="99" step="1" value="10">
+        <span>полуходов</span>
+        <label><input type="checkbox" id="evalInfinite"> бесконечно</label>
+        <div class="ev-mpvrow">
+          <label>Вариантов (MultiPV):</label>
+          <button id="evalMultiMinus" class="ev-step" type="button" title="Меньше вариантов">−</button>
+          <span id="evalMultiValue" class="ev-mpvval">3</span>
+          <button id="evalMultiPlus" class="ev-step" type="button" title="Больше вариантов">+</button>
+        </div>
+        <div class="ev-mpvrow">
+          <label>Потоки (ядра):</label>
+          <button id="evalThreadsMinus" class="ev-step" type="button" title="Меньше потоков">−</button>
+          <span id="evalThreadsValue" class="ev-mpvval">1</span>
+          <button id="evalThreadsPlus" class="ev-step" type="button" title="Больше потоков">+</button>
+          <span id="evalThreadsHint"></span>
+        </div>
+      </div>
+      <div id="evalInfo"></div>
+      <div id="evalLines" class="ev-lines"></div>
     </div>
   </section>
 </div>
@@ -240,18 +293,18 @@ textarea{
 
 /* ---------- фигуры: набор Cburnett (SVG) ---------- */
 var PIECES={
-  k:"https://upload.wikimedia.org/wikipedia/commons/4/42/Chess_klt45.svg",
-  q:"https://upload.wikimedia.org/wikipedia/commons/1/15/Chess_qlt45.svg",
-  r:"https://upload.wikimedia.org/wikipedia/commons/7/72/Chess_rlt45.svg",
-  b:"https://upload.wikimedia.org/wikipedia/commons/b/b1/Chess_blt45.svg",
-  n:"https://upload.wikimedia.org/wikipedia/commons/7/70/Chess_nlt45.svg",
-  p:"https://upload.wikimedia.org/wikipedia/commons/4/45/Chess_plt45.svg",
-  K:"https://upload.wikimedia.org/wikipedia/commons/f/f0/Chess_kdt45.svg",
-  Q:"https://upload.wikimedia.org/wikipedia/commons/4/47/Chess_qdt45.svg",
-  R:"https://upload.wikimedia.org/wikipedia/commons/f/ff/Chess_rdt45.svg",
-  B:"https://upload.wikimedia.org/wikipedia/commons/9/98/Chess_bdt45.svg",
-  N:"https://upload.wikimedia.org/wikipedia/commons/e/ef/Chess_ndt45.svg",
-  P:"https://upload.wikimedia.org/wikipedia/commons/c/c7/Chess_pdt45.svg"
+  k:"pieces/Chess_klt45.svg",
+  q:"pieces/Chess_qlt45.svg",
+  r:"pieces/Chess_rlt45.svg",
+  b:"pieces/Chess_blt45.svg",
+  n:"pieces/Chess_nlt45.svg",
+  p:"pieces/Chess_plt45.svg",
+  K:"pieces/Chess_kdt45.svg",
+  Q:"pieces/Chess_qdt45.svg",
+  R:"pieces/Chess_rdt45.svg",
+  B:"pieces/Chess_bdt45.svg",
+  N:"pieces/Chess_ndt45.svg",
+  P:"pieces/Chess_pdt45.svg"
 };
 var GLYPHS={p:"♟",n:"♞",b:"♝",r:"♜",q:"♛",k:"♚",P:"♙",N:"♘",B:"♗",R:"♖",Q:"♕",K:"♔"};
 
@@ -296,36 +349,116 @@ function loadAnDepth(){
 loadAnDepth();
 $("anDepth").onchange=saveAnDepth;
 
+/* ---------- потоки (ядра) ---------- */
+var hwCores=Math.max(1,(navigator&&navigator.hardwareConcurrency)?navigator.hardwareConcurrency:1);
+var threads=hwCores;
+function saveThreads(){
+  try{ localStorage.setItem("sh_threads", String(threads)); }catch(e){}
+}
+function loadThreads(){
+  try{
+    var v=parseInt(localStorage.getItem("sh_threads"),10);
+    if(!isNaN(v)) threads=v;
+  }catch(e){}
+  threads=Math.max(1,Math.min(hwCores,threads));
+}
+var canMT=(typeof window.crossOriginIsolated!=="undefined"&&window.crossOriginIsolated);
+var mtFailed=false, threadsDirty=false;
+function updateThreadsUI(){
+  $("evalThreadsValue").textContent=threads;
+  $("evalThreadsMinus").disabled=threads<=1;
+  $("evalThreadsPlus").disabled=threads>=hwCores;
+  var t="доступно ядер: "+hwCores;
+  if(!canMT) t+=" · многопоточность недоступна: проверьте, загрузился ли coi-serviceworker";
+  else if(mtFailed) t+=" · многопоточный движок не загрузился, работает 1 поток";
+  $("evalThreadsHint").textContent=t;
+}
+function applyThreads(){
+  if(awaitingMove){ threadsDirty=true; return; } /* применим после хода компьютера */
+  threadsDirty=false;
+  var cmd="setoption name Threads value "+threads;
+  if(engineReady) engine.postMessage(cmd);
+  if(anReady&&anEngine) anEngine.postMessage(cmd);
+  if(evReady&&evEngine) evEngine.postMessage(cmd);
+}
+loadThreads();
+updateThreadsUI();
+$("evalThreadsMinus").onclick=function(){
+  if(threads>1){ threads--; saveThreads(); updateThreadsUI(); applyThreads(); }
+};
+$("evalThreadsPlus").onclick=function(){
+  if(threads<hwCores){ threads++; saveThreads(); updateThreadsUI(); applyThreads(); }
+};
+
 /* ---------- движок ---------- */
+/* Многопоточный Stockfish 19 (лёгкая сборка ~1.6 МБ) лежит рядом со страницей
+   и работает только когда страница открыта через server.py (нужны заголовки
+   COOP/COEP для SharedArrayBuffer). Иначе — запасной однопоточный Stockfish 10. */
+var ENGINE_MT="stockfish-19-lite.js";
+var ENGINE_FALLBACK="https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js";
+function wireEngine(w,onLine,onFatal){
+  w.onmessage=function(e){
+    var d=e.data;
+    onLine(typeof d==="string"?d:(d&&d.data?String(d.data):""));
+  };
+  w.onerror=function(e){ onFatal(e); };
+}
+function fallbackWorker(onLine,onFatal){
+  var w=null;
+  try{
+    w=new Worker(URL.createObjectURL(new Blob(["importScripts('"+ENGINE_FALLBACK+"');"],{type:"text/javascript"})));
+  }catch(e){ onFatal(e); return null; }
+  wireEngine(w,onLine,onFatal);
+  w.postMessage("uci");
+  return w;
+}
+function makeEngine(setter,onLine,onFatal){
+  if(!canMT){
+    var f=fallbackWorker(onLine,onFatal);
+    if(f) setter(f);
+    return;
+  }
+  var w=null, gotUci=false;
+  try{ w=new Worker(ENGINE_MT); }catch(e){ w=null; }
+  if(!w){
+    mtFailed=true; updateThreadsUI();
+    var f=fallbackWorker(onLine,onFatal);
+    if(f) setter(f);
+    return;
+  }
+  wireEngine(w,function(line){
+    if(line.indexOf("uciok")===0){ gotUci=true; mtFailed=false; updateThreadsUI(); }
+    onLine(line);
+  },function(e){
+    if(!gotUci){ /* файл не найден или не запустился — переходим на запасной движок */
+      try{ w.terminate(); }catch(x){}
+      mtFailed=true; updateThreadsUI();
+      var f=fallbackWorker(onLine,onFatal);
+      if(f) setter(f);
+      return;
+    }
+    onFatal(e);
+  });
+  w.postMessage("uci"); /* напрямую: команда не должна ждать readyok */
+  setter(w);
+}
 function ensureEngine(){
   if(engine) return;
   setStatus("Загрузка движка…");
-  try{
-    var src="importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');";
-    var blob=new Blob([src],{type:"text/javascript"});
-    engine=new Worker(URL.createObjectURL(blob));
-  }catch(e){
-    setStatus("Не удалось запустить движок: "+e.message);
-    engine=null; return;
-  }
-  engine.onmessage=function(e){
-    var d=e.data;
-    onEngineLine(typeof d==="string"?d:(d&&d.data?String(d.data):""));
-  };
-  engine.onerror=function(e){
+  makeEngine(function(w){ engine=w; },onEngineLine,function(e){
     setStatus("Ошибка движка: "+((e&&e.message)||"не удалось загрузить"));
-  };
+  });
   engineReady=false; awaitingMove=false;
-  engine.postMessage("uci"); /* напрямую: команда не должна ждать readyok */
   if(engineTimeout) clearTimeout(engineTimeout);
   engineTimeout=setTimeout(function(){
-    if(!engineReady) setStatus("Движок не отвечает. Проверьте интернет и обновите страницу.");
-  },25000);
+    if(!engineReady) setStatus("Движок не отвечает. Запустите server.py (лежит рядом) и обновите страницу.");
+  },30000);
 }
 function onEngineLine(line){
   if(typeof line!=="string"||!line) return;
   if(line.indexOf("uciok")===0){
     engine.postMessage("setoption name Skill Level value "+ratingToSkill(rating));
+    engine.postMessage("setoption name Threads value "+threads);
     engine.postMessage("isready");
     return;
   }
@@ -338,6 +471,7 @@ function onEngineLine(line){
   }
   if(line.indexOf("bestmove")===0){
     awaitingMove=false;
+    if(threadsDirty) applyThreads();
     applyEngineMove(line.split(" ")[1]);
   }
 }
@@ -356,6 +490,7 @@ function applyEngineMove(best){
   var mv={from:best.slice(0,2),to:best.slice(2,4)};
   if(best.length>4) mv.promotion=best[4];
   if(game.move(mv)){
+    stopEval(true);
     render(); saveAll();
     if(checkGameOver()) return;
   }
@@ -461,6 +596,7 @@ function setView(i){
     selected=null;
     if(pendingPromo){ pendingPromo=null; $("overlay-promo").classList.add("hidden"); }
   }
+  stopEval(true);
   $("replayHint").textContent="";
   render();
   anDraw();
@@ -518,6 +654,7 @@ function onCellClick(sq){
 function makePlayerMove(m){
   var res=game.move(m);
   if(!res){ render(); return; }
+  stopEval(true);
   selected=null; render(); saveAll();
   if(checkGameOver()) return;
   refreshStatus();
@@ -568,7 +705,7 @@ function showOver(title,text){
 
 /* ---------- управление партией ---------- */
 function newGameMenu(){
-  stopEngine();
+  stopEngine(); stopEval(true);
   started=false; gameOver=false;
   viewIndex=-1; viewGame=null;
   $("replayHint").textContent="";
@@ -578,6 +715,7 @@ function newGameMenu(){
 function startGame(color){
   playerColor=color;
   flipped=(color==="b"); /* белые играют — белые снизу */
+  stopEval(true);
   game.reset(); gameOver=false; selected=null; pendingPromo=null; started=true;
   viewIndex=-1; viewGame=null;
   $("replayHint").textContent="";
@@ -605,7 +743,7 @@ function resumeGame(d){
 }
 function resign(){
   if(!started||gameOver) return;
-  stopEngine();
+  stopEngine(); stopEval(true);
   gameOver=true; selected=null;
   setStatus("Партия окончена");
   showOver("Вы сдались","Компьютер: "+rating+" Эло.");
@@ -623,7 +761,7 @@ function loadFen(){
     $("fenError").textContent="Не удалось разобрать код позиции. Проверьте формат FEN.";
     return;
   }
-  stopEngine();
+  stopEngine(); stopEval(true);
   game.load(val);
   selected=null; pendingPromo=null; gameOver=false;
   viewIndex=-1; viewGame=null;
@@ -651,7 +789,7 @@ function loadPgn(){
     $("pgnError").textContent="Не удалось разобрать партию. Проверьте формат PGN.";
     return;
   }
-  stopEngine();
+  stopEngine(); stopEval(true);
   game=new Chess();
   game.load_pgn(val,{sloppy:true});
   selected=null; pendingPromo=null; gameOver=false;
@@ -677,28 +815,15 @@ function setAnMsg(t){ $("anProgress").textContent=t; }
 
 function ensureAnEngine(){
   if(anEngine) return;
-  try{
-    var src2="importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');";
-    var blob=new Blob([src2],{type:"text/javascript"});
-    anEngine=new Worker(URL.createObjectURL(blob));
-  }catch(e){
-    setAnMsg("Не удалось запустить движок анализа: "+e.message);
-    anEngine=null; return;
-  }
-  anEngine.onmessage=function(e){
-    var d=e.data;
-    anOnLine(typeof d==="string"?d:(d&&d.data?String(d.data):""));
-  };
-  anEngine.onerror=function(){
+  makeEngine(function(w){ anEngine=w; },anOnLine,function(){
     anRun=false;
     $("anDepth").disabled=false; $("btnRunAnalysis").disabled=false;
-    setAnMsg("Ошибка движка анализа. Проверьте интернет и попробуйте снова.");
-  };
-  anEngine.postMessage("uci");
+    setAnMsg("Ошибка движка анализа. Обновите страницу и попробуйте снова.");
+  });
 }
 function anOnLine(line){
   if(typeof line!=="string"||!line) return;
-  if(line.indexOf("uciok")===0){ anEngine.postMessage("isready"); return; }
+  if(line.indexOf("uciok")===0){ anEngine.postMessage("setoption name Threads value "+threads); anEngine.postMessage("isready"); return; }
   if(line.indexOf("readyok")===0){
     anReady=true;
     if(anPending){ anPending=false; anGoNext(); }
@@ -856,6 +981,173 @@ function anDraw(){
   }
 }
 
+/* ---------- оценка позиции ---------- */
+var evEngine=null, evReady=false, evPending=false;
+var evRun=false, evMulti=3, evStale=false;
+function evalMultiGet(){
+  var v=parseInt($("evalMultiValue").textContent,10);
+  return (isFinite(v)&&v>=1)?v:3;
+}
+function evalMultiSet(v){
+  if(!isFinite(v)) v=3;
+  v=Math.max(1,Math.round(v));
+  $("evalMultiValue").textContent=v;
+  evMulti=v;
+  try{ localStorage.setItem("sh_ev_multi", String(v)); }catch(e){}
+}
+function evalMultiLoad(){
+  try{
+    var v=parseInt(localStorage.getItem("sh_ev_multi"),10);
+    if(isFinite(v)&&v>=1) evalMultiSet(v);
+  }catch(e){}
+}
+evalMultiLoad();
+var evLines=[], evFen=null, evMaxDepth=0;
+
+function setEvalMsg(t){ $("evalInfo").textContent=t; }
+
+function ensureEvEngine(){
+  if(evEngine) return;
+  makeEngine(function(w){ evEngine=w; },evOnLine,function(){
+    evRun=false; evalUnlock();
+    setEvalMsg("Ошибка движка оценки. Обновите страницу и попробуйте снова.");
+  });
+}
+function evalLock(){
+  $("btnEvalRun").disabled=true;
+  $("evalMultiMinus").disabled=true;
+  $("evalMultiPlus").disabled=true;
+  $("evalThreadsMinus").disabled=true;
+  $("evalThreadsPlus").disabled=true;
+  $("evalInfinite").disabled=true;
+  $("evalDepth").disabled=$("evalInfinite").checked||true;
+}
+function evalUnlock(){
+  $("btnEvalRun").disabled=false;
+  $("evalMultiMinus").disabled=false;
+  $("evalMultiPlus").disabled=false;
+  $("evalInfinite").disabled=false;
+  $("evalDepth").disabled=false;
+  $("btnEvalStop").classList.add("hidden");
+  updateThreadsUI();
+}
+function currentEvalFen(){
+  return (viewIndex>=0&&viewGame)?viewGame.fen():game.fen();
+}
+function evGo(){
+  evFen=currentEvalFen();
+  evLines=[]; evMaxDepth=0;
+  evMulti=evalMultiGet();
+  evEngine.postMessage("setoption name MultiPV value "+evMulti);
+  evEngine.postMessage("position fen "+evFen);
+  if($("evalInfinite").checked){
+    evEngine.postMessage("go infinite");
+    setEvalMsg("Бесконечный анализ… нажмите «Стоп», чтобы завершить.");
+  }else{
+    var d=parseInt($("evalDepth").value,10);
+    if(!d||d<1) d=1;
+    if(d>99) d=99;
+    $("evalDepth").value=d;
+    evEngine.postMessage("go depth "+d);
+    setEvalMsg("Считаю…");
+  }
+  evRender();
+}
+function startEval(){
+  if(evRun) return;
+  if(!evEngine){ ensureEvEngine(); if(!evEngine) return; }
+  evRun=true;
+  evalLock();
+  if($("evalInfinite").checked) $("btnEvalStop").classList.remove("hidden");
+  if(evReady) evGo();
+  else{ evPending=true; evEngine.postMessage("isready"); }
+}
+function stopEval(markStale){
+  if(evEngine&&evRun){
+    evStale=!!markStale;
+    try{ evEngine.postMessage("stop"); }catch(e){}
+  }
+}
+function evOnLine(line){
+  if(typeof line!=="string"||!line) return;
+  if(line.indexOf("uciok")===0){ evEngine.postMessage("isready"); return; }
+  if(line.indexOf("readyok")===0){
+    evReady=true;
+    if(evPending){ evPending=false; evGo(); }
+    return;
+  }
+  if(!evRun) return;
+  if(line.indexOf("info")===0){
+    if(line.indexOf(" pv ")<0) return;
+    var dm=line.match(/ depth (\d+)/);
+    var depth=dm?parseInt(dm[1],10):0;
+    var mm=line.match(/ multipv (\d+)/);
+    var idx=mm?(parseInt(mm[1],10)-1):0;
+    var sm=line.match(/score (cp|mate) (-?\d+)/);
+    if(!sm) return;
+    var p=line.indexOf(" pv ");
+    var pv=line.slice(p+4).trim().split(/\s+/);
+    if(depth>=0){
+      evLines[idx]={depth:depth,score:{type:sm[1],value:parseInt(sm[2],10)},pv:pv};
+      if(depth>evMaxDepth) evMaxDepth=depth;
+      if(!$("evalInfinite").checked) setEvalMsg("Считаю… глубина "+evMaxDepth);
+      evRender();
+    }
+    return;
+  }
+  if(line.indexOf("bestmove")===0){
+    evRun=false;
+    evalUnlock();
+    if(evStale){ evStale=false; setEvalMsg("Позиция изменилась — запустите оценку заново."); }
+    else setEvalMsg("Готово. Глубина "+evMaxDepth+".");
+    evRender();
+  }
+}
+function evScoreStr(l){
+  if(!l||!l.score) return "…";
+  var turn=evFen?evFen.split(" ")[1]:"w";
+  if(l.score.type==="mate"){
+    var n=Math.abs(l.score.value);
+    var whiteFav=(l.score.value>0)===(turn==="w");
+    return (whiteFav?"+мат в ":"−мат в ")+n;
+  }
+  var cp=l.score.value;
+  if(turn==="b") cp=-cp;
+  if(cp===0) return "0.00";
+  return (cp>0?"+":"−")+(Math.abs(cp)/100).toFixed(2);
+}
+function evPvSan(pv){
+  if(!pv||!pv.length) return "";
+  try{
+    var g=new Chess(evFen);
+    var out=[];
+    for(var i=0;i<pv.length&&i<12;i++){
+      var u=pv[i];
+      var mv={from:u.slice(0,2),to:u.slice(2,4)};
+      if(u.length>4) mv.promotion=u[4];
+      if(!g.move(mv)) break;
+      var h=g.history();
+      out.push(h[h.length-1]);
+    }
+    if(out.length) return out.join(" ")+((i<pv.length)?" …":"");
+  }catch(e){}
+  return pv.slice(0,12).join(" ");
+}
+function evRender(){
+  var box=$("evalLines");
+  if(!evFen||!evLines.length){ box.innerHTML=""; return; }
+  var rows="";
+  for(var i=0;i<evMulti;i++){
+    var l=evLines[i];
+    if(!l) continue;
+    rows+="<div class='ev-line"+(i===0?" ev-best":"")+"'>"+
+      "<span class='ev-score'>"+evScoreStr(l)+"</span>"+
+      "<span class='ev-depth'>глубина "+l.depth+"</span>"+
+      "<span class='ev-pv'>"+sanEsc(evPvSan(l.pv))+"</span></div>";
+  }
+  box.innerHTML=rows||"<div style='color:var(--muted);padding:2px 6px'>Жду первые варианты…</div>";
+}
+
 /* ---------- события ---------- */
 $("board").addEventListener("click",function(ev){
   var cell=ev.target.closest(".sq");
@@ -873,6 +1165,41 @@ Array.prototype.forEach.call(document.querySelectorAll(".color-btn"),function(bt
     startGame(c);
   };
 });
+function copyPgn(){
+  var txt=game.pgn();
+  if(!game.history().length && txt.trim()===""){
+    setStatus("Партия пуста — копировать нечего");
+    return;
+  }
+  var done=function(){
+    setStatus("Партия скопирована в буфер обмена");
+    var b=$("btnCopyPgn");
+    if(b.__t){clearTimeout(b.__t);}
+    b.textContent="Скопировано!";
+    b.__t=setTimeout(function(){ b.textContent="Скопировать партию"; },1500);
+  };
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done,function(){ fallbackCopy(txt,done); });
+  }else{
+    fallbackCopy(txt,done);
+  }
+}
+function fallbackCopy(txt,done){
+  try{
+    var ta=document.createElement("textarea");
+    ta.value=txt;
+    ta.style.position="fixed";
+    ta.style.opacity="0";
+    document.body.appendChild(ta);
+    ta.select();
+    var ok=document.execCommand("copy");
+    document.body.removeChild(ta);
+    if(ok) done();
+    else setStatus("Не удалось скопировать — скопируйте текст вручную");
+  }catch(e){
+    setStatus("Не удалось скопировать — скопируйте текст вручную");
+  }
+}
 $("btnNew").onclick=newGameMenu;
 $("btnResign").onclick=resign;
 $("btnFen").onclick=openFen;
@@ -884,6 +1211,7 @@ $("btnFirst").onclick=function(){ if(liveLength()>0) setView(0); };
 $("btnPrev").onclick=function(){ stepView(-1); };
 $("navNext").onclick=function(){ stepView(1); };
 $("btnPgn").onclick=openPgn;
+$("btnCopyPgn").onclick=copyPgn;
 $("pgnCancel").onclick=function(){ $("overlay-pgn").classList.add("hidden"); };
 $("pgnLoad").onclick=loadPgn;
 $("btnLast").onclick=function(){ if(liveLength()>0) setView(-1); };
@@ -893,6 +1221,18 @@ $("btnAnalysis").onclick=function(){
   if(!p.classList.contains("hidden")) anDraw();
 };
 $("btnRunAnalysis").onclick=startAnalysis;
+$("btnEval").onclick=function(){
+  var p=$("evalPanel");
+  p.classList.toggle("hidden");
+  if(!p.classList.contains("hidden")&&!evRun) startEval();
+};
+$("btnEvalRun").onclick=startEval;
+$("btnEvalStop").onclick=function(){ stopEval(false); };
+$("evalMultiMinus").onclick=function(){ evalMultiSet(evalMultiGet()-1); };
+$("evalMultiPlus").onclick=function(){ evalMultiSet(evalMultiGet()+1); };
+$("evalInfinite").onchange=function(){
+  if(!evRun) $("btnEvalStop").classList.add("hidden");
+};
 $("anChart").addEventListener("click",function(ev){
   if(!anFens.length) return;
   var r=this.getBoundingClientRect();

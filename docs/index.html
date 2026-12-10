@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Шахматы против компьютера</title>
+<title>Шахматы против шахматной программы</title>
 <script src="coi-serviceworker.min.js"></script>
 <script src="chess.js"></script>
 <style>
@@ -43,10 +43,26 @@ button:disabled{opacity:.45; cursor:default}
 .color-btn img{height:56px; width:56px}
 .pair{display:flex}
 .pair img{height:40px; width:40px; margin:0 -5px}
+#boardWrap{
+  width:min(560px,88vw); margin:0 auto;
+  display:grid; grid-template-columns:24px 1fr; grid-template-rows:1fr 24px;
+}
+#rankLabels{
+  grid-row:1; grid-column:1;
+  display:grid; grid-template-rows:repeat(8,1fr);
+  align-items:center; justify-items:center;
+  color:var(--muted); font-size:13px; font-weight:600; user-select:none;
+}
+#fileLabels{
+  grid-row:2; grid-column:2;
+  display:grid; grid-template-columns:repeat(8,1fr);
+  align-items:center; justify-items:center;
+  color:var(--muted); font-size:13px; font-weight:600; user-select:none;
+}
 #board{
-  width:min(560px,92vw); aspect-ratio:1/1;
+  grid-row:1; grid-column:2; width:100%; aspect-ratio:1/1;
   display:grid; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(8,1fr);
-  margin:0 auto; border-radius:8px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.4);
+  border-radius:8px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.4);
 }
 .sq{position:relative; display:flex; align-items:center; justify-content:center}
 .sq.light{background:#e8edcc}
@@ -101,6 +117,8 @@ textarea{
 .an-item.blunder{color:#ff9a9a}
 .an-item.mistake{color:#e8c559}
 .an-item.inacc{color:#b9c2c9}
+.an-acc{display:flex; justify-content:space-around; flex-wrap:wrap; gap:8px; margin:4px 0; padding:8px 10px; border-radius:8px; background:#242a2f; font-size:14px}
+.an-acc .acc-num{font-weight:700}
 
 /* --- панель оценки позиции --- */
 #evalPanel{margin:12px auto 0;max-width:560px;background:var(--card);border-radius:12px;padding:12px;text-align:left}
@@ -120,11 +138,59 @@ textarea{
 .ev-score{min-width:70px;font-weight:700;white-space:nowrap}
 .ev-pv{color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-word}
 .ev-depth{color:var(--muted);font-size:12px;min-width:52px;text-align:right}
+
+/* --- выбор интерфейса по ширине окна: до 700px — мобильный, выше — настольный --- */
+@media (max-width:700px){
+  body{padding:12px 8px}
+  h1{font-size:20px}
+  .sub{font-size:12px; margin-bottom:12px}
+  .card{padding:14px; border-radius:12px}
+  button{padding:12px 14px; border-radius:12px; font-size:16px}
+  .btn-row button{flex:1 1 44%}
+  #boardWrap{width:min(560px,96vw)}
+  #rankLabels,#fileLabels{font-size:12px}
+  #status{font-size:15px}
+  #eloValue{font-size:34px}
+  #moveList{font-size:15px}
+  .an-item{font-size:14px}
+  .ev-line{font-size:14px}
+  textarea,input,select{font-size:16px} /* чтобы iOS не приближал страницу при вводе */
+}
+
+/* --- настольная раскладка: доска слева, текст партии правее --- */
+@media (min-width:701px){
+  #app{max-width:980px}
+  #screen-game{display:flex; justify-content:center; align-items:flex-start; gap:16px}
+  #boardCol{flex:0 1 584px; min-width:0}
+  #boardWrap{width:min(560px,100%)}
+  #sideCol{flex:1 1 300px; min-width:0; display:flex; flex-direction:column}
+  #movePanel{margin:0; max-width:none}
+  #evalPanel,#analysisPanel{max-width:none}
+  #moveList{max-height:420px}
+}
+
+/* --- широкий экран: оценка позиции ещё правее, график анализа под ней --- */
+@media (min-width:1200px){
+  #app{max-width:1460px}
+  #sideCol{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    gap:12px 16px;
+    align-items:start;
+  }
+  #movePanel{grid-column:1; grid-row:1 / span 2}
+  #evalPanel{grid-column:2; grid-row:1; margin:0}
+  #analysisPanel{grid-column:2; grid-row:2; margin:0}
+  /* если оценка скрыта — график встаёт на её место */
+  #sideCol:not(:has(#evalPanel:not(.hidden))) #analysisPanel{grid-row:1}
+  /* если скрыты обе панели — обычная колонка */
+  #sideCol:has(#evalPanel.hidden):has(#analysisPanel.hidden){display:flex; flex-direction:column}
+}
 </style>
 </head>
 <body>
 <div id="app">
-  <h1>Шахматы против компьютера</h1>
+  <h1>Шахматы против шахматной программы</h1>
   <p class="sub">движок Stockfish работает прямо в вашем браузере</p>
 
   <section id="screen-level" class="card hidden">
@@ -164,10 +230,16 @@ textarea{
   </section>
 
   <section id="screen-game" class="hidden">
-    <div id="board"></div>
+    <div id="boardCol">
+    <div id="boardWrap">
+      <div id="rankLabels"></div>
+      <div id="board"></div>
+      <div id="fileLabels"></div>
+    </div>
     <div id="status"></div>
     <div class="btn-row">
       <button id="btnNew">Новая партия</button>
+      <button id="btnFlip" title="Перевернуть доску (буквы и цифры перевернутся вместе с фигурами)">Развернуть доску</button>
       <button id="btnResign" class="danger">Сдаться</button>
       <button id="btnFen">Вставить код позиции</button>
       <button id="btnPgn">Вставить партию</button>
@@ -175,6 +247,8 @@ textarea{
       <button id="btnAnalysis">Анализ партии</button>
       <button id="btnEval">Оценить позицию</button>
     </div>
+    </div>
+    <div id="sideCol">
     <div id="movePanel">
       <div id="navRow">
         <button id="btnFirst" title="В начало (Home)">⏮</button>
@@ -205,7 +279,9 @@ textarea{
         </select>
         <span>полуходов</span>
       </div>
+      <div id="anEloInfo" style="color:var(--muted);font-size:13px;margin:4px 0 6px"></div>
       <div id="anProgress"></div>
+      <div id="anAccuracy" class="an-acc hidden"></div>
       <canvas id="anChart"></canvas>
       <div id="anList" class="an-list"></div>
     </div>
@@ -239,6 +315,7 @@ textarea{
       </div>
       <div id="evalInfo"></div>
       <div id="evalLines" class="ev-lines"></div>
+    </div>
     </div>
   </section>
 </div>
@@ -347,7 +424,16 @@ function loadAnDepth(){
   try{ var v=localStorage.getItem("sh_an_depth"); if(v) $("anDepth").value=v; }catch(e){}
 }
 loadAnDepth();
-$("anDepth").onchange=saveAnDepth;
+$("anDepth").onchange=function(){ saveAnDepth(); updateAnEloInfo(); };
+/* сила анализатора: 1700 Эло + 100 Эло за каждый полуход глубины расчёта */
+function anEloStrength(){
+  var d=parseInt($("anDepth").value,10)||10;
+  return 1700+100*d;
+}
+function updateAnEloInfo(){
+  $("anEloInfo").textContent="сила анализатора: ~"+anEloStrength()+" Эло";
+}
+updateAnEloInfo();
 
 /* ---------- потоки (ядра) ---------- */
 var hwCores=Math.max(1,(navigator&&navigator.hardwareConcurrency)?navigator.hardwareConcurrency:1);
@@ -369,7 +455,7 @@ function updateThreadsUI(){
   $("evalThreadsMinus").disabled=threads<=1;
   $("evalThreadsPlus").disabled=threads>=hwCores;
   var t="доступно ядер: "+hwCores;
-  if(!canMT) t+=" · многопоточность недоступна: откройте игру через server.py";
+  if(!canMT) t+=" · многопоточность недоступна: проверьте, загрузился ли coi-serviceworker";
   else if(mtFailed) t+=" · многопоточный движок не загрузился, работает 1 поток";
   $("evalThreadsHint").textContent=t;
 }
@@ -576,6 +662,18 @@ function render(){
       boardEl.appendChild(cell);
     }
   }
+  var rk=$("rankLabels"), fl=$("fileLabels");
+  rk.innerHTML=""; fl.innerHTML="";
+  for(var lr=0;lr<8;lr++){
+    var sl=document.createElement("span");
+    sl.textContent=ranks[lr];
+    rk.appendChild(sl);
+  }
+  for(var lc=0;lc<8;lc++){
+    var sf=document.createElement("span");
+    sf.textContent=files[lc].toUpperCase();
+    fl.appendChild(sf);
+  }
   renderMoves();
 }
 
@@ -628,7 +726,10 @@ function renderMoves(){
   }
   box.innerHTML=html;
   var cur=box.querySelector(".mv.cur");
-  if(cur&&cur.scrollIntoView) cur.scrollIntoView({block:"nearest"});
+  if(cur){
+    var br=cur.getBoundingClientRect(), pr=box.getBoundingClientRect();
+    box.scrollTop+=br.top-pr.top-(box.clientHeight-cur.offsetHeight)/2;
+  }
 }
 
 /* ---------- ходы игрока ---------- */
@@ -810,13 +911,17 @@ var anDepthVal=10;
 var anRun=false, anIdx=0, anCount=0;
 var anFens=[], anScores=[], anBest=[], anMarks=[];
 var anFinalFen=null;
+var anAcc=[];
+var anSkip={};
+var anMoveMs=4000;
+var anWatch1=null, anWatch2=null;
 
 function setAnMsg(t){ $("anProgress").textContent=t; }
 
 function ensureAnEngine(){
   if(anEngine) return;
   makeEngine(function(w){ anEngine=w; },anOnLine,function(){
-    anRun=false;
+    anRun=false; anPending=false; anClearWatch();
     $("anDepth").disabled=false; $("btnRunAnalysis").disabled=false;
     setAnMsg("Ошибка движка анализа. Обновите страницу и попробуйте снова.");
   });
@@ -838,7 +943,9 @@ function anOnLine(line){
     return;
   }
   if(line.indexOf("bestmove")===0){
+    anClearWatch();
     anIdx++;
+    while(anIdx<anCount&&anSkip[anIdx]) anIdx++;
     if(anIdx<anCount) anGoNext();
     else{ anRun=false; anBuildList(); $("anDepth").disabled=false; $("btnRunAnalysis").disabled=false; }
     updateAnProgress(); anDraw();
@@ -846,18 +953,26 @@ function anOnLine(line){
 }
 function anGoNext(){
   anEngine.postMessage("position fen "+anFens[anIdx]);
-  anEngine.postMessage("go depth "+anDepthVal);
+  anEngine.postMessage("go depth "+anDepthVal+" movetime "+anMoveMs);
+  anArmWatch();
 }
 function startAnalysis(){
   var hist=game.history();
   if(!hist.length){ setAnMsg("Партия пуста — нечего анализировать."); return; }
   if(!anEngine){ ensureAnEngine(); if(!anEngine) return; }
   anFens=[]; anScores=[]; anBest=[]; anMarks=[];
+  anSkip={}; anAcc=[]; anClearWatch();
+  $("anAccuracy").classList.add("hidden");
   var g=new Chess();
   anFens.push(g.fen());
   for(var i=0;i<hist.length;i++){ g.move(hist[i]); anFens.push(g.fen()); }
   anDepthVal=parseInt($("anDepth").value,10)||10;
+  anMoveMs=Math.max(800,Math.min(12000,350*anDepthVal));
   anCount=anFens.length; anIdx=0; anRun=true;
+  if(g.game_over()){
+    anScores[anCount-1]=g.in_checkmate()?{type:"mate",value:0}:{type:"cp",value:0};
+    anSkip[anCount-1]=true;
+  }
   anFinalFen=game.fen();
   $("anDepth").disabled=true; $("btnRunAnalysis").disabled=true;
   $("anList").innerHTML="";
@@ -867,7 +982,10 @@ function startAnalysis(){
 }
 function scCp(sc){
   if(!sc) return null;
-  return sc.type==="mate"?(sc.value>0?10000:-10000):sc.value;
+  if(sc.type!=="mate") return sc.value;
+  var n=Math.abs(sc.value);
+  if(n===0) return -10000; /* мат поставлен: у стороны, чей ход, -10000 */
+  return (sc.value>0?1:-1)*(10000-100*Math.min(n,50));
 }
 function evalWhite(i){
   var cp=scCp(anScores[i]);
@@ -896,16 +1014,74 @@ function updateAnProgress(){
   if(anFens.length){ el.textContent="Анализ завершён."; return; }
   el.textContent="";
 }
+function winPct(cp){
+  var w=50+50*(2/(1+Math.exp(-0.0109861*cp))-1);
+  return Math.max(0,Math.min(100,w));
+}
+function moveAcc(wp1,wp2){
+  var a=110*Math.exp(-0.044*(wp1-wp2))-10;
+  return Math.max(0,Math.min(100,a));
+}
+/* --- оценка силы игрока по точности --- */
+/* Оценка игрока = линейная интерполяция между нижней границей шкалы (800)
+   и силой анализатора: точность 100% -> сила анализатора, 0% -> 800 Эло. */
+var ELO_MIN=800;
+function eloEstimate(acc){
+  var E=anEloStrength();
+  return Math.round(Math.max(ELO_MIN,Math.min(E,ELO_MIN+(E-ELO_MIN)*acc/100)));
+}
+function anComputeAccuracy(){
+  anAcc=new Array(Math.max(0,anCount-1));
+  var sw=0,cw=0,sb=0,cb=0;
+  for(var i=0;i<anCount-1;i++){
+    var s1=scCp(anScores[i]), s2=scCp(anScores[i+1]);
+    if(s1===null||s2===null){ anAcc[i]=null; continue; }
+    /* wp1 — шансы делавшего ход до него, wp2 — после: оценка позиции i+1
+       дана с точки зрения соперника, поэтому знак меняем */
+    var a=moveAcc(winPct(s1),winPct(-s2));
+    anAcc[i]=a;
+    if(i%2===0){ sw+=a; cw++; } else { sb+=a; cb++; }
+  }
+  var box=$("anAccuracy");
+  box.innerHTML=
+    "<span>Точность белых: <span class='acc-num'>"+(cw?(sw/cw).toFixed(1)+"%":"—")+"</span></span>"+
+    "<span>Точность чёрных: <span class='acc-num'>"+(cb?(sb/cb).toFixed(1)+"%":"—")+"</span></span>"+
+    (cw?"<span>Сила белых: <span class='acc-num'>~"+eloEstimate(sw/cw)+" Эло</span></span>":"")+
+    (cb?"<span>Сила чёрных: <span class='acc-num'>~"+eloEstimate(sb/cb)+" Эло</span></span>":"");
+  box.classList.remove("hidden");
+}
+function capCp(v){ return Math.max(-1000,Math.min(1000,v)); }
+function anClearWatch(){
+  if(anWatch1){ clearTimeout(anWatch1); anWatch1=null; }
+  if(anWatch2){ clearTimeout(anWatch2); anWatch2=null; }
+}
+function anArmWatch(){
+  anClearWatch();
+  anWatch1=setTimeout(function(){
+    if(!anRun) return;
+    try{ if(anEngine) anEngine.postMessage("stop"); }catch(e){}
+    anWatch2=setTimeout(anFailover,3000);
+  }, anMoveMs+2500);
+}
+function anFailover(){
+  if(!anRun) return;
+  anClearWatch();
+  try{ if(anEngine&&anEngine.terminate) anEngine.terminate(); }catch(e){}
+  anEngine=null; anReady=false; anPending=true;
+  setAnMsg("Движок завис — перезапускаю анализ…");
+  ensureAnEngine();
+}
 function anBuildList(){
   var box=$("anList"); box.innerHTML="";
   var hist=game.history();
   if(!hist.length) return;
+  anComputeAccuracy();
   anMarks=[];
   var rows="";
   for(var i=0;i<anCount-1;i++){
     var s1=scCp(anScores[i]), s2=scCp(anScores[i+1]);
     if(s1===null||s2===null) continue;
-    var loss=s1+s2; /* центипешки с точки зрения делавшего ход */
+    var loss=capCp(s1)-capCp(-s2); /* центипешки с точки зрения делавшего ход */
     if(loss<50) continue;
     var cls,kind;
     if(loss>=250){ cls="blunder"; kind="??"; }
@@ -1201,6 +1377,7 @@ function fallbackCopy(txt,done){
   }
 }
 $("btnNew").onclick=newGameMenu;
+$("btnFlip").onclick=function(){ flipped=!flipped; render(); };
 $("btnResign").onclick=resign;
 $("btnFen").onclick=openFen;
 $("fenCancel").onclick=function(){ $("overlay-fen").classList.add("hidden"); };
@@ -1241,6 +1418,10 @@ $("anChart").addEventListener("click",function(ev){
   var t=Math.round((x-6)/(r.width-12)*(n-1));
   t=Math.max(0,Math.min(n-1,t));
   setView(t===n-1?-1:t);
+});
+$("anList").addEventListener("click",function(ev){
+  var it=ev.target.closest(".an-item");
+  if(it) setView(parseInt(it.dataset.i,10));
 });
 window.addEventListener("resize",anDraw);
 $("moveList").addEventListener("click",function(ev){

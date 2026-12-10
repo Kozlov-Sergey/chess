@@ -85,6 +85,8 @@ button:disabled{opacity:.45; cursor:default}
 #movePanel{margin:12px auto 0; max-width:560px; background:var(--card); border-radius:12px; padding:10px 12px; text-align:left}
 #navRow{display:flex; gap:8px; justify-content:center; margin-bottom:8px}
 #navRow button{padding:6px 14px; font-size:16px; line-height:1}
+#modeRow{display:flex; gap:8px; justify-content:center; margin-bottom:8px}
+#modeRow button{padding:6px 14px; font-size:14px; line-height:1}
 #moveList{max-height:190px; overflow-y:auto; font:14px/1.9 ui-monospace,Menlo,Consolas,monospace}
 .mrow{display:grid; grid-template-columns:2.4em 1fr 1fr}
 .mnum{color:var(--muted)}
@@ -139,6 +141,19 @@ textarea{
 .ev-pv{color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-word}
 .ev-depth{color:var(--muted);font-size:12px;min-width:52px;text-align:right}
 
+/* --- варианты (ветви) --- */
+.mv{display:inline-block;margin:0 1px}
+.mvar{margin:2px 0 2px 10px;border-left:2px solid var(--line);padding-left:8px}
+#moveList .mnum{user-select:none}
+.ctxmenu{position:fixed;z-index:40;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+.ctxmenu button{border:none;background:transparent;text-align:left;padding:8px 14px;border-radius:8px;font-size:14px;white-space:nowrap;color:var(--text)}
+.ctxmenu button:hover:not(:disabled){background:#3a4149}
+.ctxmenu button:disabled{opacity:.4;cursor:default}
+#varInputRow{display:flex;gap:8px;margin-top:8px}
+#varInput{flex:1;min-width:0;background:#22272b;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:8px 10px;font-size:14px}
+#varGo{padding:8px 14px;font-size:14px;line-height:1}
+#varMsg{color:#ff9a9a;font-size:13px;min-height:16px;margin-top:4px}
+
 /* --- выбор интерфейса по ширине окна: до 700px — мобильный, выше — настольный --- */
 @media (max-width:700px){
   body{padding:12px 8px}
@@ -185,6 +200,48 @@ textarea{
   #sideCol:not(:has(#evalPanel:not(.hidden))) #analysisPanel{grid-row:1}
   /* если скрыты обе панели — обычная колонка */
   #sideCol:has(#evalPanel.hidden):has(#analysisPanel.hidden){display:flex; flex-direction:column}
+}
+
+/* --- редактор позиции --- */
+#overlay-pos .dialog{max-width:600px;max-height:92vh;overflow-y:auto}
+#posPalette{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+#posPalette button{padding:3px 5px}
+#posPalette img{width:34px;height:34px;display:block}
+#posPalette span.eraser{font-size:22px;line-height:34px;display:block;padding:0 6px}
+#posPalette button.sel{outline:2px solid var(--accent)}
+#posBoardWrap{
+  width:min(320px,80vw);margin:8px auto;
+  display:grid;grid-template-columns:20px 1fr;grid-template-rows:1fr 20px;
+}
+#posRankLabels{
+  grid-row:1;grid-column:1;
+  display:grid;grid-template-rows:repeat(8,1fr);
+  align-items:center;justify-items:center;
+  color:var(--muted);font-size:12px;font-weight:600;user-select:none;
+}
+#posFileLabels{
+  grid-row:2;grid-column:2;
+  display:grid;grid-template-columns:repeat(8,1fr);
+  align-items:center;justify-items:center;
+  color:var(--muted);font-size:12px;font-weight:600;user-select:none;
+}
+#posBoard{
+  grid-row:1;grid-column:2;width:100%;aspect-ratio:1/1;
+  display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);
+  border-radius:6px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.4);
+}
+#posBoard .sq{cursor:pointer}
+#posBoard .sq:hover::after{content:"";position:absolute;inset:0;background:rgba(255,255,255,.16)}
+#posBoard .sq.posSel::before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 3px rgba(255,255,120,.85)}
+.pos-row{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:14px}
+.pos-row label{display:flex;align-items:center;gap:5px}
+.pos-row input[type=number]{
+  width:64px;background:#22272b;border:1px solid var(--line);border-radius:6px;
+  color:var(--text);padding:4px 6px;
+}
+.pos-row select{
+  font:inherit;color:var(--text);background:#22272b;border:1px solid var(--line);
+  border-radius:6px;padding:4px 8px;cursor:pointer;
 }
 </style>
 </head>
@@ -240,8 +297,11 @@ textarea{
     <div class="btn-row">
       <button id="btnNew">Новая партия</button>
       <button id="btnFlip" title="Перевернуть доску (буквы и цифры перевернутся вместе с фигурами)">Развернуть доску</button>
+      <button id="btnSide" title="Сменить сторону">Играть за чёрные</button>
       <button id="btnResign" class="danger">Сдаться</button>
       <button id="btnFen">Вставить код позиции</button>
+      <button id="btnCopyFen">Скопировать код позиции</button>
+      <button id="btnPos" title="Расставить фигуры и настроить позицию вручную">Установить позицию</button>
       <button id="btnPgn">Вставить партию</button>
       <button id="btnCopyPgn">Скопировать партию</button>
       <button id="btnAnalysis">Анализ партии</button>
@@ -250,6 +310,10 @@ textarea{
     </div>
     <div id="sideCol">
     <div id="movePanel">
+      <div id="modeRow">
+        <button id="btnModeGame" title="Компьютер отвечает на ходы">Игра</button>
+        <button id="btnModeAnalysis" title="Компьютер молчит: ходы делает только игрок">Анализ</button>
+      </div>
       <div id="navRow">
         <button id="btnFirst" title="В начало (Home)">⏮</button>
         <button id="btnPrev" title="Назад (←)">◀</button>
@@ -257,6 +321,11 @@ textarea{
         <button id="btnLast" title="К текущей позиции (End)">⏭</button>
       </div>
       <div id="moveList"></div>
+      <div id="varInputRow">
+        <input id="varInput" type="text" placeholder="Ход: Nf3, e2e4, e8=Q" autocomplete="off">
+        <button id="varGo">Ход</button>
+      </div>
+      <div id="varMsg"></div>
       <div id="replayHint"></div>
     </div>
 
@@ -320,6 +389,12 @@ textarea{
   </section>
 </div>
 
+<div id="ctxMenu" class="ctxmenu hidden">
+  <button id="ctxMain">Сделать ход основным</button>
+  <button id="ctxDelete">Удалить вариант</button>
+  <button id="ctxNew">Новый вариант отсюда</button>
+</div>
+
 <div id="overlay-promo" class="overlay hidden">
   <div class="dialog">
     <h3>Во что превратить пешку?</h3>
@@ -336,6 +411,47 @@ textarea{
     <div class="dialog-btns">
       <button id="fenLoad" class="primary">Загрузить позицию</button>
       <button id="fenCancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<div id="overlay-pos" class="overlay hidden">
+  <div class="dialog">
+    <h3>Установить позицию</h3>
+    <p class="hint">Выберите фигуру в наборе и щёлкните по доске, чтобы поставить её. Повторный щелчок по той же фигуре — убрать. Правая кнопка мыши тоже убирает фигуру. Рокировки и взятие на проходе настраиваются ниже — доступное включается само.</p>
+    <div id="posPalette"></div>
+    <div id="posBoardWrap">
+      <div id="posRankLabels"></div>
+      <div id="posBoard"></div>
+      <div id="posFileLabels"></div>
+    </div>
+    <div class="pos-row">
+      <span>Ход:</span>
+      <button id="posTurnW" type="button">Белые</button>
+      <button id="posTurnB" type="button">Чёрные</button>
+      <button id="posClear" type="button" class="danger">Очистить доску</button>
+      <button id="posStart" type="button">Начальная позиция</button>
+      <button id="posFlip" type="button">Повернуть доску</button>
+    </div>
+    <div class="pos-row">
+      <span>Рокировки:</span>
+      <label><input type="checkbox" id="posCK"> белые 0-0</label>
+      <label><input type="checkbox" id="posCQ"> белые 0-0-0</label>
+      <label><input type="checkbox" id="posCk"> чёрные 0-0</label>
+      <label><input type="checkbox" id="posCq"> чёрные 0-0-0</label>
+    </div>
+    <div class="pos-row">
+      <span>Взятие на проходе:</span>
+      <select id="posEp"><option value="-">нет</option></select>
+    </div>
+    <div class="pos-row">
+      <label>Номер хода <input id="posFull" type="number" min="1" step="1" value="1"></label>
+      <label>Ходов без взятий и ходов пешек <input id="posHalf" type="number" min="0" step="1" value="0"></label>
+    </div>
+    <div id="posError" class="error"></div>
+    <div class="dialog-btns">
+      <button id="posApply" class="primary">Установить</button>
+      <button id="posCancel">Отмена</button>
     </div>
   </div>
 </div>
@@ -389,10 +505,28 @@ var GLYPHS={p:"♟",n:"♞",b:"♝",r:"♜",q:"♛",k:"♚",P:"♙",N:"♘",B:"�
 var FILES=["a","b","c","d","e","f","g","h"];
 var game=new Chess();
 var rating=1200, colorChoice=null, playerColor="w", flipped=false;
+var no50Rule=false; /* правило 50 ходов не действует только после редактора позиции;
+   при вставке партии и кода позиции оно проверяется как обычно */
 var started=false, gameOver=false, selected=null, pendingPromo=null;
 var engine=null, engineReady=false, pendingCmds=[], engineTimeout=null;
 var expectedFen=null, awaitingMove=false;
-var viewIndex=-1, viewGame=null; /* -1 — текущая позиция, 0..N — просмотр после N ходов */
+var START_FEN="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+var startFen=START_FEN;
+var T=null, curNode=null, T_ID=0; /* дерево ходов: T — корень, curNode — показанная позиция */
+var mode="game"; /* "game" — компьютер отвечает, "analysis" — ходы делает только игрок */
+var viewGame=null;
+/* метаданные начальной позиции: кто делал первый ход и его номер —
+   нужны для правильной нумерации ходов в списках и PGN */
+function startMeta(){
+  var f=(startFen||START_FEN).split(" ");
+  return {black:(f.length>1&&f[1]==="b"), no:(parseInt(f[5],10)||1)};
+}
+function moveLabel(node){
+  var sm=startMeta();
+  var black=(((node.ply%2)===0)===sm.black);
+  var num=sm.no+Math.floor((node.ply+(black?1:0))/2);
+  return num+" — "+(black?"чёрные":"белые");
+}
 
 function $(id){return document.getElementById(id);}
 function setStatus(t){$("status").textContent=t;}
@@ -562,7 +696,8 @@ function onEngineLine(line){
   }
 }
 function engineMove(){
-  if(!engine||!engineReady||!started||gameOver||game.turn()===playerColor) return;
+  if(!engine||!engineReady||!started||gameOver||game.turn()===playerColor||mode!=="game") return;
+  if(!atLive()) return;
   if(awaitingMove) return;
   expectedFen=game.fen();
   awaitingMove=true;
@@ -571,15 +706,16 @@ function engineMove(){
 }
 function applyEngineMove(best){
   if(!best||best==="(none)"||best==="none") return;
-  if(!expectedFen||game.fen()!==expectedFen) return; /* устаревший ответ */
-  if(gameOver) return;
+  if(!expectedFen||!viewGame||game.fen()!==expectedFen) return; /* устаревший ответ */
+  if(gameOver||!atLive()) return;
   var mv={from:best.slice(0,2),to:best.slice(2,4)};
   if(best.length>4) mv.promotion=best[4];
-  if(game.move(mv)){
-    stopEval(true);
-    render(); saveAll();
-    if(checkGameOver()) return;
-  }
+  var node=appendMain(mv);
+  if(!node){ refreshStatus(); return; }
+  stopEval(true);
+  selected=null;
+  render(); saveAll();
+  if(checkGameOver()) return;
   refreshStatus();
 }
 function stopEngine(){
@@ -590,16 +726,34 @@ function applySkill(){
   if(engineReady) engine.postMessage("setoption name Skill Level value "+ratingToSkill(rating));
 }
 
+/* ---------- переключатель Игра / Анализ ---------- */
+function updateModeUI(){
+  $("btnModeGame").classList.toggle("primary",mode==="game");
+  $("btnModeAnalysis").classList.toggle("primary",mode==="analysis");
+}
+function setMode(m){
+  if(mode===m) return;
+  mode=m;
+  updateModeUI();
+  if(mode==="analysis") stopEngine(); /* в анализе движок игры молчит */
+  refreshStatus();
+}
+$("btnModeGame").onclick=function(){ setMode("game"); };
+$("btnModeAnalysis").onclick=function(){ setMode("analysis"); };
+
 /* ---------- статус ---------- */
 function refreshStatus(){
+  updateSideBtn();
   if(!started||gameOver) return;
-  if(viewIndex>=0){
-    if(viewIndex===0) setStatus("Просмотр партии: начальная позиция");
-    else setStatus("Просмотр партии: ход "+(Math.floor(viewIndex/2)+1)+((viewIndex%2===0)?" — белые":" — чёрные"));
+  if(!atLive()){
+    if(!curNode.parent) setStatus("Просмотр партии: начальная позиция");
+    else setStatus("Просмотр партии: ход "+moveLabel(curNode)+(curNode.main?"":" · вариант"));
     return;
   }
   if(game.turn()===playerColor){
     setStatus("Ваш ход");
+  }else if(mode==="analysis"){
+    setStatus("Режим анализа: ходы компьютера отключены");
   }else{
     setStatus("Ход компьютера…");
     if(engineReady) engineMove();
@@ -634,11 +788,11 @@ function render(){
   var ranks=["8","7","6","5","4","3","2","1"];
   var files=FILES.slice();
   if(flipped){ ranks.reverse(); files.reverse(); }
-  var g=(viewIndex>=0)?viewGame:game;
+  var g=(viewGame)?viewGame:game;
   var hist=g.history({verbose:true});
   var last=hist.length?hist[hist.length-1]:null;
   var checkSq=g.in_check()?findKing(g.turn(),g):null;
-  var targets=(viewIndex<0&&selected)?game.moves({square:selected,verbose:true}):[];
+  var targets=selected?g.moves({square:selected,verbose:true}):[];
   for(var r=0;r<8;r++){
     for(var c=0;c<8;c++){
       var sq=files[c]+ranks[r];
@@ -677,54 +831,228 @@ function render(){
   renderMoves();
 }
 
-/* ---------- просмотр партии по ходам (PGN) ---------- */
-function liveLength(){ return game.history().length; }
-function setView(i){
-  var n=liveLength();
-  if(i>n) i=n;
-  if(i<0) i=-1;
-  viewIndex=i;
-  if(viewIndex>=0){
-    viewGame=new Chess();
-    if(viewIndex>0){
-      var hist=game.history();
-      for(var k=0;k<viewIndex;k++) viewGame.move(hist[k]);
-    }
+/* ---------- дерево ходов и варианты ---------- */
+function rebuildTree(){
+  var hist=game.history({verbose:true});
+  T={id:++T_ID,move:null,san:"",parent:null,children:[],fen:startFen,ply:-1,main:true};
+  var g=new Chess(startFen), cur=T;
+  for(var i=0;i<hist.length;i++){
+    var mv=hist[i];
+    g.move({from:mv.from,to:mv.to,promotion:mv.promotion});
+    var node={id:++T_ID,move:{from:mv.from,to:mv.to,promotion:mv.promotion},san:mv.san,
+      parent:cur,children:[],fen:g.fen(),ply:cur.ply+1,main:true};
+    cur.children.push(node);
+    cur=node;
+  }
+  curNode=cur;
+  viewGame=game;
+}
+function syncGame(){
+  game=new Chess(startFen);
+  var stack=[], n=mainTip();
+  while(n.parent){ stack.push(n); n=n.parent; }
+  for(var i=stack.length-1;i>=0;i--) game.move(stack[i].move);
+  viewGame=game;
+}
+function mainTip(){ var n=T; while(n.children[0]) n=n.children[0]; return n; }
+function mainList(){ var out=[], n=T; while(n.children[0]){ n=n.children[0]; out.push(n); } return out; }
+function nodeById(id){
+  var found=null;
+  (function walk(n){ if(found) return; if(n.id===id){ found=n; return; } for(var i=0;i<n.children.length;i++) walk(n.children[i]); })(T);
+  return found;
+}
+function atLive(){ return !!(T&&curNode&&curNode===mainTip()); }
+function gotoNode(node){
+  if(!T||!node) return;
+  curNode=node;
+  if(!atLive()){
     stopEngine(); /* на время просмотра движок молчит */
     selected=null;
     if(pendingPromo){ pendingPromo=null; $("overlay-promo").classList.add("hidden"); }
   }
   stopEval(true);
-  $("replayHint").textContent="";
+  viewGame=new Chess(startFen);
+  var stack=[], n=node;
+  while(n.parent){ stack.push(n); n=n.parent; }
+  for(var i=stack.length-1;i>=0;i--) viewGame.move(stack[i].move);
+  $("replayHint").textContent=atLive()?"":"Просмотр и варианты: введите ход в поле ниже или кликните по доске — получится новый вариант.";
   render();
+  refreshStatus();
   anDraw();
 }
+function appendMain(mv){
+  var tip=mainTip();
+  var t=new Chess(tip.fen), res=null;
+  try{ res=t.move(mv); }catch(e){ res=null; }
+  if(!res) return null;
+  var node={id:++T_ID,move:{from:mv.from,to:mv.to,promotion:mv.promotion},san:res.san,
+    parent:tip,children:[],fen:t.fen(),ply:tip.ply+1,main:true};
+  tip.children.unshift(node);
+  syncGame();
+  curNode=node;
+  viewGame=game;
+  return node;
+}
+/* ход пользователя: в живой партии продолжаем основную линию,
+   в просмотре создаём (или продолжаем) вариант */
+function makeUserMove(m){
+  if(!started||!curNode) return;
+  var live=atLive();
+  if(live&&mode==="game"&&gameOver) return;
+  var base=live?game:viewGame;
+  if(!base) return;
+  var t=new Chess(base.fen()), res=null;
+  try{ res=t.move(m); }catch(e){ res=null; }
+  if(!res){ render(); return; }
+  var uci={from:m.from,to:m.to};
+  if(m.promotion) uci.promotion=m.promotion;
+  for(var i=0;i<curNode.children.length;i++){
+    var c=curNode.children[i];
+    if(c.move.from===uci.from&&c.move.to===uci.to&&(c.move.promotion||"")===(uci.promotion||"")){
+      gotoNode(c); /* такой ход уже есть — просто переходим на него */
+      return;
+    }
+  }
+  if(live){
+    var node=appendMain(uci);
+    if(!node){ render(); return; }
+    stopEval(true);
+    selected=null;
+    render(); saveAll();
+    if(mode==="analysis"){
+      if(game.game_over()) setStatus("Партия окончена");
+      else refreshStatus();
+      return;
+    }
+    if(checkGameOver()) return;
+    refreshStatus();
+  }else{
+    var node2={id:++T_ID,move:uci,san:res.san,parent:curNode,children:[],fen:t.fen(),
+      ply:curNode.ply+1,main:false};
+    curNode.children.push(node2);
+    gotoNode(node2);
+  }
+}
+/* «Сделать ход основным»: promoted-ход и вся его линия становятся главной,
+   прежняя главная линия сохраняется ветвью */
+function promoteMove(node){
+  if(!node.parent||node.main) return;
+  stopEngine();
+  function demoteChain(n){ while(n){ n.main=false; n=n.children[0]; } }
+  var n=node;
+  while(n.parent){
+    var p=n.parent;
+    var oldMain=(p.children[0]&&p.children[0]!==n)?p.children[0]:null;
+    var idx=p.children.indexOf(n);
+    if(idx>0){ p.children.splice(idx,1); p.children.unshift(n); }
+    if(oldMain) demoteChain(oldMain);
+    n=p.parent;
+  }
+  n=node;
+  while(n){ n.main=true; n=n.children[0]; }
+  syncGame();
+  gameOver=game.game_over();
+  if(gameOver) setStatus("Партия окончена");
+  saveAll();
+  gotoNode(node);
+}
+function deleteVariation(node){
+  if(!node.parent||node.main) return;
+  var p=node.parent;
+  var idx=p.children.indexOf(node);
+  if(idx<0) return;
+  var inSub=function(n){ while(n){ if(n===node) return true; n=n.parent; } return false; };
+  p.children.splice(idx,1);
+  if(curNode===node||inSub(curNode)) gotoNode(p);
+  else render();
+  refreshStatus();
+}
+/* PGN с вариантами: экспорт строится из дерева */
+function emitPgnLine(first,out){
+  var cur=first, firstInLine=true;
+  while(cur){
+    var p=cur.ply, sm=startMeta();
+    var isBlack=(((p%2)===0)===sm.black);
+    var num=sm.no+Math.floor((p+(isBlack?1:0))/2);
+    out.push(num+(isBlack?"...":"."));
+    out.push(cur.san);
+    for(var k=1;k<cur.children.length;k++){
+      var sub=[];
+      emitPgnLine(cur.children[k],sub);
+      out.push("("+sub.join(" ")+")");
+    }
+    firstInLine=false;
+    cur=cur.children[0];
+  }
+}
+function treePgn(){
+  if(!T) return game.pgn();
+  var base=game.pgn(), headers=[], lines=base.split("\n");
+  for(var i=0;i<lines.length;i++) if(lines[i].charAt(0)==="[") headers.push(lines[i]);
+  var out=[], l=mainList();
+  if(l.length) emitPgnLine(l[0],out);
+  for(var k=1;k<T.children.length;k++){
+    var sub=[];
+    emitPgnLine(T.children[k],sub);
+    out.push("("+sub.join(" ")+")");
+  }
+  return (headers.length?headers.join("\n")+"\n\n":"")+out.join(" ");
+}
+
+/* ---------- просмотр партии по ходам (PGN) ---------- */
+function liveLength(){ return T?mainList().length:0; }
+/* setView(i): i=-1 — живая позиция (конец главной линии), иначе узел после i ходов главной линии */
+function setView(i){
+  if(!T||!started) return;
+  if(i<0){ gotoNode(mainTip()); return; }
+  var l=mainList();
+  if(!l.length) return;
+  if(i>=l.length) i=l.length-1;
+  gotoNode(l[i]);
+}
 function stepView(dir){
-  var n=liveLength();
-  if(!n||!started) return;
-  var v=(viewIndex<0)?n:viewIndex;
-  v=Math.max(0,Math.min(n,v+dir));
-  setView(v===n?-1:v);
+  if(!T||!started) return;
+  if(dir<0){ if(curNode.parent) gotoNode(curNode.parent); return; }
+  if(curNode.children[0]) gotoNode(curNode.children[0]);
+}
+/* строка хода и его вариантов; depth — уровень вложенности */
+function renderSub(first, depth, out){
+  var cur=first, firstInLine=true;
+  while(cur){
+    var p=cur.ply, sm=startMeta();
+    var isBlack=(((p%2)===0)===sm.black);
+    var num=sm.no+Math.floor((p+(isBlack?1:0))/2);
+    out.push("<span class='mnum'>"+num+(isBlack?"…":".")+"</span>");
+    out.push("<span class='mv"+(cur.id===curNode.id?" cur":"")+"' data-nid='"+cur.id+"'>"+sanEsc(cur.san)+"</span> ");
+    for(var k=1;k<cur.children.length;k++){
+      out.push("<div class='mvar'>");
+      renderSub(cur.children[k], depth+1, out);
+      out.push("</div>");
+    }
+    firstInLine=false;
+    cur=cur.children[0];
+  }
 }
 function renderMoves(){
-  var hist=game.history();
   var box=$("moveList");
-  if(!hist.length){
+  if(!T||!curNode){
     box.innerHTML="<div class='mnum' style='padding:2px 6px'>Ходов пока нет</div>";
     return;
   }
-  var html="";
-  for(var i=0;i<hist.length;i+=2){
-    html+="<div class='mrow'><span class='mnum'>"+(i/2+1)+".</span>";
-    var curW=(viewIndex===i+1)||(viewIndex<0&&i+1===hist.length);
-    html+="<span class='mv"+(curW?" cur":"")+"' data-i='"+(i+1)+"'>"+hist[i]+"</span>";
-    if(hist[i+1]!==undefined){
-      var curB=(viewIndex===i+2)||(viewIndex<0&&i+2===hist.length);
-      html+="<span class='mv"+(curB?" cur":"")+"' data-i='"+(i+2)+"'>"+hist[i+1]+"</span>";
-    }else html+="<span></span>";
-    html+="</div>";
+  var l=mainList();
+  var out=[];
+  if(l.length) renderSub(l[0], 0, out);
+  /* варианты с начальной позиции (вместо 1-го хода) */
+  for(var k=1;k<T.children.length;k++){
+    out.push("<div class='mvar'>");
+    renderSub(T.children[k], 0, out);
+    out.push("</div>");
   }
-  box.innerHTML=html;
+  if(!out.length){
+    box.innerHTML="<div class='mnum' style='padding:2px 6px'>Ходов пока нет</div>";
+    return;
+  }
+  box.innerHTML=out.join("");
   var cur=box.querySelector(".mv.cur");
   if(cur){
     var br=cur.getBoundingClientRect(), pr=box.getBoundingClientRect();
@@ -734,38 +1062,30 @@ function renderMoves(){
 
 /* ---------- ходы игрока ---------- */
 function onCellClick(sq){
-  if(!started||gameOver||game.turn()!==playerColor) return;
-  if(viewIndex>=0){
-    $("replayHint").textContent="Вы в режиме просмотра. Вернитесь к текущей позиции кнопкой ⏭.";
-    return;
-  }
+  if(!started||!curNode) return;
+  var live=atLive();
+  if(live&&mode==="game"&&(gameOver||game.turn()!==playerColor)) return;
+  var g=live?game:viewGame;
   if(selected){
     if(sq===selected){ selected=null; render(); return; }
-    var mv=game.moves({square:selected,verbose:true}).filter(function(m){return m.to===sq;});
+    var mv=g.moves({square:selected,verbose:true}).filter(function(m){return m.to===sq;});
     if(mv.length){
       if(mv[0].promotion){ pendingPromo={from:selected,to:sq}; showPromo(); return; }
-      makePlayerMove({from:selected,to:sq});
+      makeUserMove({from:selected,to:sq});
       return;
     }
   }
-  var p=game.get(sq);
-  if(p&&p.color===playerColor) selected=sq; else selected=null;
+  var p=g.get(sq);
+  if(p&&p.color===g.turn()) selected=sq; else selected=null;
   render();
 }
-function makePlayerMove(m){
-  var res=game.move(m);
-  if(!res){ render(); return; }
-  stopEval(true);
-  selected=null; render(); saveAll();
-  if(checkGameOver()) return;
-  refreshStatus();
-}
+function makePlayerMove(m){ makeUserMove(m); }
 function showPromo(){
   var row=$("promoRow"); row.innerHTML="";
   ["q","r","b","n"].forEach(function(t){
     var btn=document.createElement("button");
     btn.className="promo-btn";
-    btn.appendChild(pieceEl(t,playerColor));
+    btn.appendChild(pieceEl(t,(viewGame?viewGame.turn():playerColor)));
     btn.onclick=function(){
       $("overlay-promo").classList.add("hidden");
       var pp=pendingPromo; pendingPromo=null;
@@ -778,7 +1098,13 @@ function showPromo(){
 
 /* ---------- конец партии ---------- */
 function checkGameOver(){
-  if(!game.game_over()) return false;
+  /* правило 50 ходов проверяется и после вставки партии (PGN),
+     и после вставки кода позиции (FEN): счётчик ходов без взятий
+     берётся из FEN или восстанавливается по сделанным ходам */
+  var over=no50Rule?
+    (game.in_checkmate()||game.in_stalemate()||game.insufficient_material()||game.in_threefold_repetition()):
+    game.game_over();
+  if(!over) return false;
   gameOver=true;
   var title="Партия окончена", text="";
   if(game.in_checkmate()){
@@ -808,7 +1134,7 @@ function showOver(title,text){
 function newGameMenu(){
   stopEngine(); stopEval(true);
   started=false; gameOver=false;
-  viewIndex=-1; viewGame=null;
+  T=null; curNode=null; viewGame=null;
   $("replayHint").textContent="";
   clearSavedGame();
   showScreen("level");
@@ -818,7 +1144,10 @@ function startGame(color){
   flipped=(color==="b"); /* белые играют — белые снизу */
   stopEval(true);
   game.reset(); gameOver=false; selected=null; pendingPromo=null; started=true;
-  viewIndex=-1; viewGame=null;
+  no50Rule=false;
+  mode="game"; updateModeUI();
+  startFen=START_FEN;
+  rebuildTree();
   $("replayHint").textContent="";
   showScreen("game");
   render();
@@ -830,13 +1159,25 @@ function startGame(color){
 function resumeGame(d){
   game=new Chess();
   var ok=false;
-  if(d.pgn){ try{ ok=game.load_pgn(d.pgn); }catch(e){ ok=false; } }
-  if(!ok&&d.fen){ try{ ok=game.load(d.fen); }catch(e){ ok=false; } }
+  startFen=START_FEN;
+  if(d.pgn){
+    /* начальная позиция из заголовка FEN, если он есть в сохранённой партии */
+    var fh=String(d.pgn).match(/^\s*\[FEN\s+"([^"]*)"\]/im);
+    if(fh&&fh[1]&&fh[1].trim()){
+      var probe=new Chess();
+      try{ if(probe.load(fh[1].trim())) startFen=fh[1].trim(); }catch(e){}
+    }
+    try{ ok=game.load_pgn(d.pgn); }catch(e){ ok=false; }
+    if(!ok) startFen=START_FEN;
+  }
+  if(!ok&&d.fen){ try{ ok=game.load(d.fen); startFen=d.fen; }catch(e){ ok=false; } }
   if(!ok){ showScreen("level"); return; }
+  no50Rule=false;
   playerColor=d.color;
   flipped=(playerColor==="b");
   gameOver=false; selected=null; started=true;
-  viewIndex=-1; viewGame=null;
+  mode="game"; updateModeUI();
+  rebuildTree();
   showScreen("game");
   render();
   ensureEngine();
@@ -850,6 +1191,23 @@ function resign(){
   showOver("Вы сдались","Компьютер: "+rating+" Эло.");
   clearSavedGame();
 }
+/* ---------- смена стороны во время партии ---------- */
+function updateSideBtn(){
+  var b=$("btnSide");
+  if(!b) return;
+  b.disabled=!started||gameOver;
+  b.textContent="Играть за "+(playerColor==="w"?"чёрные":"белые");
+  b.title="Сейчас вы играете за "+(playerColor==="w"?"белые":"чёрные")+". Нажмите, чтобы сменить сторону.";
+}
+function switchSide(){
+  if(!started||gameOver) return;
+  stopEngine(); /* отменяем возможный ход компьютера и начинаем заново */
+  playerColor=(playerColor==="w")?"b":"w";
+  colorChoice=playerColor;
+  flipped=(playerColor==="b"); /* своя сторона всегда снизу */
+  render(); refreshStatus(); saveAll();
+}
+
 function openFen(){
   $("fenInput").value=game.fen();
   $("fenError").textContent="";
@@ -865,16 +1223,248 @@ function loadFen(){
   stopEngine(); stopEval(true);
   game.load(val);
   selected=null; pendingPromo=null; gameOver=false;
-  viewIndex=-1; viewGame=null;
+  startFen=val;
+  rebuildTree();
   playerColor=game.turn();
   flipped=(playerColor==="b");
   colorChoice=playerColor;
+  mode="game"; updateModeUI();
   $("overlay-fen").classList.add("hidden");
+  showScreen("game"); started=true;
+  render();
+  if(checkGameOver()) return; /* ничья по правилу 50 ходов уже в исходной позиции */
+  ensureEngine(); applySkill();
+  refreshStatus(); saveAll();
+}
+
+/* ---------- редактор позиции ---------- */
+var posState=null; /* {cells:[64],turn:"w"|"b",castling:"KQkq-подмножество",ep,half,full,tool} */
+var posFlipped=false; /* ориентация доски редактора (не влияет на игровую доску) */
+
+function posPieceImg(ch){
+  /* ch — символ FEN: заглавная буква это белая фигура, строчная — чёрная */
+  var color=(ch===ch.toUpperCase())?"w":"b";
+  var key=(color==="w")?ch.toLowerCase():ch.toUpperCase();
+  var img=document.createElement("img");
+  img.className="piece"; img.src=PIECES[key]; img.alt="";
+  img.onerror=function(){
+    var s=document.createElement("span");
+    s.className="glyph "+(color==="w"?"wg":"bg");
+    s.style.fontSize="30px";
+    s.textContent=GLYPHS[ch];
+    if(this.parentNode) this.replaceWith(s);
+  };
+  return img;
+}
+function posAt(file,rank){ return posState.cells[FILES.indexOf(file)+(rank-1)*8]; }
+function posParse(fen){
+  var p=fen.split(" ");
+  var cells=[];
+  for(var i=0;i<64;i++) cells[i]=null;
+  var rows=p[0].split("/");
+  for(var r=0;r<8;r++){
+    var rank=7-r, f=0;
+    for(var j=0;j<rows[r].length;j++){
+      var ch=rows[r][j];
+      if(ch>="1"&&ch<="8") f+=parseInt(ch,10);
+      else{ cells[f+rank*8]=ch; f++; }
+    }
+  }
+  return {
+    cells:cells,
+    turn:(p[1]==="b")?"b":"w",
+    castling:(p[2]&&p[2]!=="-")?p[2]:"",
+    ep:(p[3]&&p[3]!=="-")?p[3]:"-",
+    half:parseInt(p[4],10)||0,
+    full:parseInt(p[5],10)||1,
+    tool:"P"
+  };
+}
+function posOpen(){
+  posState=posParse((viewGame?viewGame.fen():game.fen()));
+  posFlipped=flipped;
+  $("posFull").value=posState.full;
+  $("posHalf").value=posState.half;
+  $("posError").textContent="";
+  $("overlay-pos").classList.remove("hidden");
+  posUpdateUI();
+}
+function posRenderBoard(){
+  var b=$("posBoard"); b.innerHTML="";
+  var ranks=["8","7","6","5","4","3","2","1"], files=FILES.slice();
+  if(posFlipped){ ranks.reverse(); files.reverse(); }
+  for(var r=0;r<8;r++) for(var c=0;c<8;c++){
+    var sq=files[c]+ranks[r];
+    var f=sq.charCodeAt(0)-97, ri=parseInt(sq[1],10)-1;
+    var light=((f+ri)%2===1);
+    var cell=document.createElement("div");
+    cell.className="sq "+(light?"light":"dark");
+    cell.setAttribute("data-sq",sq);
+    var p=posState.cells[f+ri*8];
+    if(p) cell.appendChild(posPieceImg(p));
+    b.appendChild(cell);
+  }
+  var rk=$("posRankLabels"), fl=$("posFileLabels");
+  rk.innerHTML=""; fl.innerHTML="";
+  for(var lr=0;lr<8;lr++){
+    var sl=document.createElement("span");
+    sl.textContent=ranks[lr];
+    rk.appendChild(sl);
+  }
+  for(var lc=0;lc<8;lc++){
+    var sf=document.createElement("span");
+    sf.textContent=files[lc].toUpperCase();
+    fl.appendChild(sf);
+  }
+}
+function posEpOptions(){
+  var out=["-"];
+  if(posState.turn==="w"){
+    for(var i=0;i<8;i++){
+      /* чёрная пешка на 5-й горизонтали: клетка на 6-й и 7-й пусты */
+      if(posAt(FILES[i],5)==="p"&&!posAt(FILES[i],6)&&!posAt(FILES[i],7)) out.push(FILES[i]+"6");
+    }
+  }else{
+    for(var i=0;i<8;i++){
+      /* белая пешка на 4-й горизонтали: клетка на 3-й и 2-й пусты */
+      if(posAt(FILES[i],4)==="P"&&!posAt(FILES[i],3)&&!posAt(FILES[i],2)) out.push(FILES[i]+"3");
+    }
+  }
+  return out;
+}
+function posCastlingAvail(){
+  return {
+    K: posAt("e",1)==="K"&&posAt("h",1)==="R",
+    Q: posAt("e",1)==="K"&&posAt("a",1)==="R",
+    k: posAt("e",8)==="k"&&posAt("h",8)==="r",
+    q: posAt("e",8)==="k"&&posAt("a",8)==="r"
+  };
+}
+function posUpdateUI(){
+  posRenderBoard();
+  /* подсветка выбранной фигуры */
+  Array.prototype.forEach.call($("posPalette").querySelectorAll("button"),function(b){
+    b.classList.toggle("sel", b.dataset.piece===posState.tool);
+  });
+  /* ход */
+  $("posTurnW").classList.toggle("primary",posState.turn==="w");
+  $("posTurnB").classList.toggle("primary",posState.turn==="b");
+  /* рокировки: доступно, только если король и ладья на начальных полях */
+  var av=posCastlingAvail();
+  [["posCK","K"],["posCQ","Q"],["posCk","k"],["posCq","q"]].forEach(function(pair){
+    var cb=$(pair[0]);
+    cb.disabled=!av[pair[1]];
+    cb.checked=av[pair[1]]&&posState.castling.indexOf(pair[1])>=0;
+  });
+  /* взятие на проходе: варианты зависят от расстановки пешек и стороны хода */
+  var sel=$("posEp"), cur=sel.value, opts=posEpOptions();
+  sel.innerHTML="";
+  opts.forEach(function(o){
+    var op=document.createElement("option");
+    op.value=o; op.textContent=(o==="-")?"нет":o;
+    sel.appendChild(op);
+  });
+  sel.value=(opts.indexOf(cur)>=0)?cur:"-";
+}
+function posBuildFen(){
+  var rows=[];
+  for(var r=7;r>=0;r--){
+    var row="", empty=0;
+    for(var f=0;f<8;f++){
+      var ch=posState.cells[f+r*8];
+      if(ch){ if(empty){ row+=empty; empty=0; } row+=ch; }
+      else empty++;
+    }
+    if(empty) row+=empty;
+    rows.push(row);
+  }
+  var av=posCastlingAvail(), castle="";
+  ["K","Q","k","q"].forEach(function(letter){
+    if(av[letter]&&posState.castling.indexOf(letter)>=0) castle+=letter;
+  });
+  var ep=$("posEp").value;
+  if(!ep||ep==="-") ep="-";
+  var full=parseInt($("posFull").value,10); if(isNaN(full)||full<1) full=1;
+  var half=parseInt($("posHalf").value,10); if(isNaN(half)||half<0) half=0;
+  return rows.join("/")+" "+posState.turn+" "+(castle||"-")+" "+ep+" "+half+" "+full;
+}
+function posValidate(fen){
+  var parts=fen.split(" ");
+  var rows=parts[0].split("/"), wk=0, bk=0, wp=0, bp=0;
+  if(rows.length!==8) return "позиция должна содержать ровно 8 горизонталей";
+  for(var r=0;r<8;r++){
+    var f=0;
+    for(var i=0;i<rows[r].length;i++){
+      var ch=rows[r][i];
+      if(ch>="1"&&ch<="8") f+=parseInt(ch,10);
+      else{
+        if(ch==="k") wk++;
+        if(ch==="K") bk++;
+        if(ch==="P") wp++;
+        if(ch==="p") bp++;
+        if(ch==="P"&&r===0) return "белая пешка не может стоять на 8-й горизонтали";
+        if(ch==="p"&&r===7) return "чёрная пешка не может стоять на 1-й горизонтали";
+        f++;
+      }
+    }
+    if(f!==8) return "в горизонтали "+(8-r)+" должно быть ровно 8 полей";
+  }
+  if(bk!==1) return "должен быть ровно один белый король (сейчас: "+bk+")";
+  if(wk!==1) return "должен быть ровно один чёрный король (сейчас: "+wk+")";
+  if(wp>8) return "у белых пешек должно быть не больше 8 (сейчас: "+wp+")";
+  if(bp>8) return "у чёрных пешек должно быть не больше 8 (сейчас: "+bp+")";
+  /* сторона, которая сейчас не ходит, не должна быть под шахом */
+  var fenOpp=parts[0]+" "+(parts[1]==="w"?"b":"w")+" - - 0 1";
+  var g2=new Chess();
+  if(!g2.load(fenOpp)) return "не удалось разобрать позицию";
+  if(g2.in_check()) return "король стороны, которая сейчас не ходит, стоит под шахом";
+  var g3=new Chess();
+  if(!g3.load(fen)) return "не удалось разобрать позицию: проверьте рокировки и взятие на проходе";
+  return null;
+}
+function posApply(){
+  var fen=posBuildFen();
+  var err=posValidate(fen);
+  if(err){ $("posError").textContent=err; return; }
+  stopEngine(); stopEval(true);
+  game.load(fen);
+  no50Rule=true;
+  selected=null; pendingPromo=null; gameOver=false;
+  startFen=fen;
+  rebuildTree();
+  if(!playerColor) playerColor="w"; /* цвет игрока не меняется при установке позиции */
+  mode="game"; updateModeUI();
+  $("overlay-pos").classList.add("hidden");
   showScreen("game"); started=true;
   render();
   ensureEngine(); applySkill();
   refreshStatus(); saveAll();
 }
+/* набор фигур */
+(function posBuildPalette(){
+  var pal=$("posPalette");
+  ["K","Q","R","B","N","P","k","q","r","b","n","p"].forEach(function(ch){
+    if(ch==="k"){
+      /* перенос строки: чёрные фигуры начинаются с новой строки */
+      var br=document.createElement("div");
+      br.style.flexBasis="100%"; br.style.height="0";
+      pal.appendChild(br);
+    }
+    var b=document.createElement("button");
+    b.type="button"; b.dataset.piece=ch;
+    b.title=(ch===ch.toUpperCase())?"Белая фигура":"Чёрная фигура";
+    b.appendChild(posPieceImg(ch));
+    b.onclick=function(){ posState.tool=ch; posUpdateUI(); };
+    pal.appendChild(b);
+  });
+  var er=document.createElement("button");
+  er.type="button"; er.dataset.piece="erase"; er.title="Убрать фигуру (или правая кнопка мыши по доске)";
+  var span=document.createElement("span");
+  span.className="eraser"; span.textContent="✕";
+  er.appendChild(span);
+  er.onclick=function(){ posState.tool="erase"; posUpdateUI(); };
+  pal.appendChild(er);
+})();
 
 function openPgn(){
   $("pgnInput").value="";
@@ -884,23 +1474,59 @@ function openPgn(){
 }
 function loadPgn(){
   var val=$("pgnInput").value.trim();
+  /* заголовок FEN в PGN задаёт начальную позицию партии */
+  var fh=val.match(/^\s*\[FEN\s+"([^"]*)"\]/im);
+  var fen0=(fh&&fh[1])?fh[1].trim():null;
   var t=new Chess(), ok=false;
   try{ ok=t.load_pgn(val,{sloppy:true}); }catch(e){ ok=false; }
+  if(!ok&&fen0){
+    /* запасной путь: ставим позицию из FEN и применяем ходы вручную */
+    var g2=null;
+    try{ if(new Chess().load(fen0)) g2=new Chess(fen0); }catch(e){ g2=null; }
+    if(g2){
+      var txt=val.replace(/\{[^}]*\}/g," ").replace(/;[^\n]*/g," "), ch=true;
+      while(ch){ var s2=txt.replace(/\([^()]*\)/g," "); ch=(s2!==txt); txt=s2; }
+      txt=txt.replace(/\[[^\]]*\]/g," ").replace(/\$\d+/g," ");
+      var toks=txt.split(/\s+/), ok2=true;
+      for(var i2=0;i2<toks.length;i2++){
+        var tk=toks[i2];
+        if(!tk) continue;
+        if(/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tk)) continue;
+        if(tk==="0-0-0") tk="O-O-O"; else if(tk==="0-0") tk="O-O";
+        tk=tk.replace(/^\d+\.*/,"");
+        if(!tk) continue;
+        var r=null;
+        try{ r=g2.move(tk,{sloppy:true}); }catch(e){ r=null; }
+        if(!r){ ok2=false; break; }
+      }
+      if(ok2){
+        t=g2; ok=true;
+        try{ t.header("FEN",fen0,"SetUp","1"); }catch(e){}
+      }
+    }
+  }
   if(!val||!ok){
     $("pgnError").textContent="Не удалось разобрать партию. Проверьте формат PGN.";
     return;
   }
   stopEngine(); stopEval(true);
-  game=new Chess();
-  game.load_pgn(val,{sloppy:true});
+  game=t;
   selected=null; pendingPromo=null; gameOver=false;
-  viewIndex=-1; viewGame=null;
+  startFen=START_FEN;
+  if(fen0){
+    var probe=new Chess();
+    try{ if(probe.load(fen0)) startFen=fen0; }catch(e){}
+  }
+  no50Rule=false;
+  rebuildTree();
   playerColor=game.turn();
   flipped=(playerColor==="b");
   colorChoice=playerColor;
+  mode="game"; updateModeUI();
   $("overlay-pgn").classList.add("hidden");
   showScreen("game"); started=true;
   render();
+  if(checkGameOver()) return; /* ничья по правилу 50 ходов уже в исходной позиции */
   ensureEngine(); applySkill();
   refreshStatus(); saveAll();
 }
@@ -958,12 +1584,12 @@ function anGoNext(){
 }
 function startAnalysis(){
   var hist=game.history();
-  if(!hist.length){ setAnMsg("Партия пуста — нечего анализировать."); return; }
+  if(!hist.length&&startFen===START_FEN){ setAnMsg("Партия пуста — нечего анализировать."); return; }
   if(!anEngine){ ensureAnEngine(); if(!anEngine) return; }
   anFens=[]; anScores=[]; anBest=[]; anMarks=[];
   anSkip={}; anAcc=[]; anClearWatch();
   $("anAccuracy").classList.add("hidden");
-  var g=new Chess();
+  var g=new Chess(startFen);
   anFens.push(g.fen());
   for(var i=0;i<hist.length;i++){ g.move(hist[i]); anFens.push(g.fen()); }
   anDepthVal=parseInt($("anDepth").value,10)||10;
@@ -980,6 +1606,14 @@ function startAnalysis(){
   else{ anPending=true; anEngine.postMessage("isready"); }
   updateAnProgress(); anDraw();
 }
+function anSide(i){
+  var p=anFens[i].split(" ");
+  return (p.length>1&&p[1]==="b")?"b":"w";
+}
+function anMoveNo(i){
+  var n=parseInt(anFens[i].split(" ")[5],10);
+  return isFinite(n)?n:1;
+}
 function scCp(sc){
   if(!sc) return null;
   if(sc.type!=="mate") return sc.value;
@@ -990,13 +1624,13 @@ function scCp(sc){
 function evalWhite(i){
   var cp=scCp(anScores[i]);
   if(cp===null) return null;
-  return ((i%2===0)?"w":"b")==="w"?cp:-cp;
+  return anSide(i)==="w"?cp:-cp;
 }
 function bestSan(i){
   var uci=anBest[i];
   if(!uci||uci==="(none)") return "";
   try{
-    var g=new Chess(), hist=game.history();
+    var g=new Chess(startFen), hist=game.history();
     for(var k=0;k<i;k++) g.move(hist[k]);
     var mv={from:uci.slice(0,2),to:uci.slice(2,4)};
     if(uci.length>4) mv.promotion=uci[4];
@@ -1040,7 +1674,7 @@ function anComputeAccuracy(){
        дана с точки зрения соперника, поэтому знак меняем */
     var a=moveAcc(winPct(s1),winPct(-s2));
     anAcc[i]=a;
-    if(i%2===0){ sw+=a; cw++; } else { sb+=a; cb++; }
+    if(anSide(i)==="w"){ sw+=a; cw++; } else { sb+=a; cb++; }
   }
   var box=$("anAccuracy");
   box.innerHTML=
@@ -1088,8 +1722,8 @@ function anBuildList(){
     else if(loss>=100){ cls="mistake"; kind="?"; }
     else{ cls="inacc"; kind="?!"; }
     anMarks.push({i:i,kind:cls});
-    var num=Math.floor(i/2)+1;
-    var side=(i%2===0)?"белые":"чёрные";
+    var num=anMoveNo(i);
+    var side=(anSide(i)==="w")?"белые":"чёрные";
     var best=bestSan(i);
     rows+="<div class='an-item "+cls+"' data-i='"+i+"'>"+
       "<span>Ход "+num+" ("+side+"): "+sanEsc(hist[i])+kind+"</span>"+
@@ -1150,7 +1784,7 @@ function anDraw(){
     ctx.fill();
     ctx.strokeStyle="rgba(0,0,0,.5)"; ctx.lineWidth=1; ctx.stroke();
   }
-  var vi=(viewIndex<0)?n-1:Math.min(viewIndex,n-1);
+  var vi=(curNode&&T)?Math.min(Math.max(0,curNode.ply),n-1):n-1;
   if(xs[vi]!==null){
     ctx.strokeStyle="#e8c559"; ctx.lineWidth=1.5;
     ctx.beginPath(); ctx.moveTo(xs[vi],3); ctx.lineTo(xs[vi],h-3); ctx.stroke();
@@ -1208,7 +1842,7 @@ function evalUnlock(){
   updateThreadsUI();
 }
 function currentEvalFen(){
-  return (viewIndex>=0&&viewGame)?viewGame.fen():game.fen();
+  return viewGame?viewGame.fen():game.fen();
 }
 function evGo(){
   evFen=currentEvalFen();
@@ -1342,7 +1976,7 @@ Array.prototype.forEach.call(document.querySelectorAll(".color-btn"),function(bt
   };
 });
 function copyPgn(){
-  var txt=game.pgn();
+  var txt=treePgn();
   if(!game.history().length && txt.trim()===""){
     setStatus("Партия пуста — копировать нечего");
     return;
@@ -1353,6 +1987,22 @@ function copyPgn(){
     if(b.__t){clearTimeout(b.__t);}
     b.textContent="Скопировано!";
     b.__t=setTimeout(function(){ b.textContent="Скопировать партию"; },1500);
+  };
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done,function(){ fallbackCopy(txt,done); });
+  }else{
+    fallbackCopy(txt,done);
+  }
+}
+function copyFen(){
+  var g=(viewGame)?viewGame:game;
+  var txt=g.fen();
+  var done=function(){
+    setStatus("Код позиции скопирован в буфер обмена");
+    var b=$("btnCopyFen");
+    if(b.__t){clearTimeout(b.__t);}
+    b.textContent="Скопировано!";
+    b.__t=setTimeout(function(){ b.textContent="Скопировать код позиции"; },1500);
   };
   if(navigator.clipboard&&navigator.clipboard.writeText){
     navigator.clipboard.writeText(txt).then(done,function(){ fallbackCopy(txt,done); });
@@ -1379,16 +2029,64 @@ function fallbackCopy(txt,done){
 $("btnNew").onclick=newGameMenu;
 $("btnFlip").onclick=function(){ flipped=!flipped; render(); };
 $("btnResign").onclick=resign;
+$("btnSide").onclick=switchSide;
 $("btnFen").onclick=openFen;
 $("fenCancel").onclick=function(){ $("overlay-fen").classList.add("hidden"); };
 $("fenLoad").onclick=loadFen;
+$("btnPos").onclick=posOpen;
+$("posCancel").onclick=function(){ $("overlay-pos").classList.add("hidden"); posState=null; };
+$("posBoard").addEventListener("click",function(ev){
+  var cell=ev.target.closest(".sq");
+  if(!cell||!posState) return;
+  var sq=cell.dataset.sq, f=sq.charCodeAt(0)-97, ri=parseInt(sq[1],10)-1;
+  var idx=f+ri*8, tool=posState.tool;
+  if(tool==="erase") posState.cells[idx]=null;
+  else if(posState.cells[idx]===tool) posState.cells[idx]=null; /* повторный щелчок убирает фигуру */
+  else posState.cells[idx]=tool;
+  posUpdateUI();
+});
+$("posBoard").addEventListener("contextmenu",function(ev){
+  var cell=ev.target.closest(".sq");
+  if(!cell||!posState) return;
+  ev.preventDefault();
+  var sq=cell.dataset.sq, f=sq.charCodeAt(0)-97, ri=parseInt(sq[1],10)-1;
+  posState.cells[f+ri*8]=null;
+  posUpdateUI();
+});
+$("posClear").onclick=function(){
+  if(!posState) return;
+  for(var i=0;i<64;i++) posState.cells[i]=null;
+  posState.castling=""; posState.ep="-";
+  posUpdateUI();
+};
+$("posTurnW").onclick=function(){ if(posState){ posState.turn="w"; posUpdateUI(); } };
+$("posTurnB").onclick=function(){ if(posState){ posState.turn="b"; posUpdateUI(); } };
+$("posStart").onclick=function(){
+  if(!posState) return;
+  posState=posParse("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+  $("posFull").value=1; $("posHalf").value=0;
+  $("posError").textContent="";
+  posUpdateUI();
+};
+$("posFlip").onclick=function(){ if(posState){ posFlipped=!posFlipped; posUpdateUI(); } };
+[["posCK","K"],["posCQ","Q"],["posCk","k"],["posCq","q"]].forEach(function(pair){
+  $(pair[0]).addEventListener("change",function(){
+    if(!posState) return;
+    var letter=pair[1];
+    if(this.checked){ if(posState.castling.indexOf(letter)<0) posState.castling+=letter; }
+    else posState.castling=posState.castling.replace(letter,"");
+  });
+});
+$("posApply").onclick=posApply;
+
 $("overNew").onclick=function(){ $("overlay-over").classList.add("hidden"); newGameMenu(); };
 $("overWatch").onclick=function(){ $("overlay-over").classList.add("hidden"); };
-$("btnFirst").onclick=function(){ if(liveLength()>0) setView(0); };
+$("btnFirst").onclick=function(){ if(T) gotoNode(T); };
 $("btnPrev").onclick=function(){ stepView(-1); };
 $("navNext").onclick=function(){ stepView(1); };
 $("btnPgn").onclick=openPgn;
 $("btnCopyPgn").onclick=copyPgn;
+$("btnCopyFen").onclick=copyFen;
 $("pgnCancel").onclick=function(){ $("overlay-pgn").classList.add("hidden"); };
 $("pgnLoad").onclick=loadPgn;
 $("btnLast").onclick=function(){ if(liveLength()>0) setView(-1); };
@@ -1426,7 +2124,66 @@ $("anList").addEventListener("click",function(ev){
 window.addEventListener("resize",anDraw);
 $("moveList").addEventListener("click",function(ev){
   var mv=ev.target.closest(".mv");
-  if(mv) setView(parseInt(mv.dataset.i,10));
+  if(!mv) return;
+  var n=nodeById(parseInt(mv.dataset.nid,10));
+  if(n) gotoNode(n);
+});
+/* --- контекстное меню вариантов (правый клик по ходу) --- */
+var ctxNode=null;
+function hideCtxMenu(){ $("ctxMenu").classList.add("hidden"); ctxNode=null; }
+$("moveList").addEventListener("contextmenu",function(ev){
+  var mv=ev.target.closest(".mv");
+  if(!mv) return;
+  ev.preventDefault();
+  var n=nodeById(parseInt(mv.dataset.nid,10));
+  if(!n||!n.parent) return;
+  ctxNode=n;
+  $("ctxMain").disabled=!!n.main;
+  $("ctxDelete").disabled=!!n.main;
+  var m=$("ctxMenu");
+  m.classList.remove("hidden");
+  var x=ev.clientX, y=ev.clientY, r=m.getBoundingClientRect();
+  if(x+r.width>window.innerWidth-8) x=window.innerWidth-8-r.width;
+  if(y+r.height>window.innerHeight-8) y=window.innerHeight-8-r.height;
+  m.style.left=Math.max(4,x)+"px";
+  m.style.top=Math.max(4,y)+"px";
+});
+document.addEventListener("click",function(ev){
+  if(!ev.target||!ev.target.closest) return;
+  if(!ev.target.closest("#ctxMenu")) hideCtxMenu();
+});
+document.addEventListener("keydown",function(ev){ if(ev.key==="Escape") hideCtxMenu(); });
+$("ctxMain").onclick=function(){ var n=ctxNode; hideCtxMenu(); if(n) promoteMove(n); };
+$("ctxDelete").onclick=function(){ var n=ctxNode; hideCtxMenu(); if(n) deleteVariation(n); };
+$("ctxNew").onclick=function(){
+  hideCtxMenu();
+  if(ctxNode) gotoNode(ctxNode);
+  $("varMsg").textContent="Введите первый ход нового варианта.";
+  $("varInput").focus();
+};
+/* --- ввод хода текстом: в просмотре создаёт вариант, в живой партии делает ход --- */
+function applyMoveInput(){
+  var txt=$("varInput").value.trim();
+  $("varMsg").textContent="";
+  if(!txt||!viewGame||!started) return;
+  var t=new Chess(viewGame.fen()), res=null;
+  try{ res=t.move(txt,{sloppy:true}); }catch(e){ res=null; }
+  if(!res){
+    if(/^[a-h][1-8][a-h][1-8]$/i.test(txt)){
+      var f=txt.slice(0,2).toLowerCase(), to=txt.slice(2,4).toLowerCase();
+      var opts=t.moves({verbose:true}).filter(function(m){return m.from===f&&m.to===to&&m.promotion;});
+      if(opts.length){ pendingPromo={from:f,to:to}; $("varInput").value=""; showPromo(); return; }
+    }
+    $("varMsg").textContent="Не удалось разобрать ход «"+txt+"». Примеры: Nf3, exd5, O-O, e2e4, e8=Q.";
+    return;
+  }
+  $("varInput").value="";
+  makeUserMove({from:res.from,to:res.to,promotion:res.promotion});
+}
+$("varGo").onclick=applyMoveInput;
+$("varInput").addEventListener("keydown",function(e){
+  if(e.key==="Enter"){ e.preventDefault(); applyMoveInput(); }
+  else if(e.key==="Escape"){ this.value=""; this.blur(); }
 });
 document.addEventListener("keydown",function(e){
   if($("screen-game").classList.contains("hidden")) return;
@@ -1434,10 +2191,20 @@ document.addEventListener("keydown",function(e){
   if(!$("overlay-fen").classList.contains("hidden")) return;
   if(!$("overlay-pgn").classList.contains("hidden")) return;
   if(!$("overlay-over").classList.contains("hidden")) return;
+  if(!$("overlay-pos").classList.contains("hidden")) return;
+  var ae=document.activeElement;
+  if(ae&&(ae.tagName==="INPUT"||ae.tagName==="TEXTAREA")){
+    if(e.key==="Escape"&&ae.id==="varInput"){ ae.value=""; ae.blur(); e.preventDefault(); }
+    return; /* в поле ввода стрелки двигают курсор, а не партию */
+  }
   if(e.key==="ArrowLeft"){ e.preventDefault(); stepView(-1); }
   else if(e.key==="ArrowRight"){ e.preventDefault(); stepView(1); }
-  else if(e.key==="Home"){ e.preventDefault(); if(liveLength()>0) setView(0); }
+  else if(e.key==="Home"){ e.preventDefault(); if(T) gotoNode(T); }
   else if(e.key==="End"){ e.preventDefault(); if(liveLength()>0) setView(-1); }
+  else if(e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    var inp=$("varInput");
+    if(inp) inp.focus(); /* сразу печатаем ход */
+  }
 });
 
 /* ---------- старт ---------- */
@@ -1449,6 +2216,7 @@ document.addEventListener("keydown",function(e){
     if(s.color) colorChoice=s.color;
   }
   updateElo();
+  mode="game"; updateModeUI();
   var g=null;
   try{ g=JSON.parse(localStorage.getItem("sh_game")); }catch(e){}
   if(g&&(g.color==="w"||g.color==="b")) resumeGame(g); else showScreen("level");

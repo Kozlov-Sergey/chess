@@ -1196,8 +1196,8 @@ function updateSideBtn(){
   var b=$("btnSide");
   if(!b) return;
   b.disabled=!started||gameOver;
-  b.textContent="Играть за "+(playerColor==="w"?"чёрные":"белые");
-  b.title="Сейчас вы играете за "+(playerColor==="w"?"белые":"чёрные")+". Нажмите, чтобы сменить сторону.";
+  b.textContent="Играть за "+(playerColor==="w"?"чёрных":"белых");
+  b.title="Сейчас вы играете за "+(playerColor==="w"?"белых":"чёрных")+". Нажмите, чтобы сменить сторону.";
 }
 function switchSide(){
   if(!started||gameOver) return;
